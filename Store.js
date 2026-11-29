@@ -136,3 +136,92 @@ function filter(widgets, query, tab, records, today) {
   }
   return out
 }
+
+// ------------------------------------------------------------ AI rating
+
+// The store's AI rating, as the launcher shows it (StoreRating.kt): each
+// model's own ranking turned into stars by place, and their average. Not
+// people's reviews. The ranking whose Elo is `elo` and whose stars CI baked
+// into `stars` is Claude's; every other model's Elo is in `ratings`.
+var DEFAULT_RANKING = "claude-sonnet"
+var RANKING_ID = /^[a-z0-9][a-z0-9.-]{0,40}$/
+var RANKING_NAMES = { "claude-sonnet": "Claude", "grok-4.7": "Grok" }
+
+function isNum(v) { return typeof v === "number" && isFinite(v) }
+
+// Stars for `elos`, id to Elo, by place, best first: the best gets 5.0, the
+// last 3.8, those between spread evenly over that in tenths (Catalog.stars).
+// Elo only means something next to the others and its spread grows with every
+// vote, so the stars go by place, not by points. Ties keep the catalog's order.
+function starsByPlace(elos) {
+  var best = Object.keys(elos).map(function (id, i) { return [id, elos[id], i] })
+    .sort(function (x, y) { return y[1] - x[1] || x[2] - y[2] })
+  var last = Math.max(1, best.length - 1), out = {}
+  best.forEach(function (e, i) { out[e[0]] = Math.round((5 - 1.2 * i / last) * 10) / 10 })
+  return out
+}
+
+// `entry`'s Elo from `model`; a catalog from before per-model ratings keeps
+// Claude's in `elo`.
+function elo(entry, model) {
+  var r = entry.ratings
+  if (r && typeof r === "object" && RANKING_ID.test(model) && isNum(r[model])) return Math.trunc(r[model])
+  if (model === DEFAULT_RANKING && isNum(entry.elo)) return Math.trunc(entry.elo)
+  return null
+}
+
+// The models that rated something in `widgets`, Claude first, then by id.
+function rankingModels(widgets) {
+  var ids = {}
+  widgets.forEach(function (w) {
+    if (w.ratings && typeof w.ratings === "object")
+      Object.keys(w.ratings).forEach(function (k) { if (RANKING_ID.test(k) && isNum(w.ratings[k])) ids[k] = true })
+    if (isNum(w.elo) || isNum(w.stars)) ids[DEFAULT_RANKING] = true
+  })
+  var rest = Object.keys(ids).filter(function (k) { return k !== DEFAULT_RANKING }).sort()
+  return (ids[DEFAULT_RANKING] ? [DEFAULT_RANKING] : []).concat(rest)
+}
+
+// Stars for `model` across `widgets`, one catalog. Claude's are the ones CI
+// baked; another model's go by its own places.
+function starsFor(widgets, model) {
+  var out = {}
+  if (model === DEFAULT_RANKING) {
+    widgets.forEach(function (w) { if (isNum(w.stars) && w.stars >= 0 && w.stars <= 5) out[w.id] = w.stars })
+    return out
+  }
+  var elos = {}
+  widgets.forEach(function (w) { var e = elo(w, model); if (e !== null) elos[w.id] = e })
+  return starsByPlace(elos)
+}
+
+// The mean of `stars` to tenths, as the store shows it: Claude's 5.0 and
+// Grok's 4.0 make 4.5. null when none rated it.
+function average(stars) {
+  if (!stars.length) return null
+  var sum = stars.reduce(function (a, b) { return a + b }, 0)
+  return Math.round(sum / stars.length * 10) / 10
+}
+
+// Each widget's rating: id to { stars, by: [{ model, name, stars }] }, the
+// average and each model's own, in rankingModels' order. Unrated ones are
+// left out.
+function ratings(widgets) {
+  var models = rankingModels(widgets)
+  var per = models.map(function (m) { return starsFor(widgets, m) })
+  var out = {}
+  widgets.forEach(function (w) {
+    var by = []
+    models.forEach(function (m, i) {
+      if (per[i][w.id] !== undefined) by.push({ model: m, name: RANKING_NAMES[m] || m, stars: per[i][w.id] })
+    })
+    if (by.length) out[w.id] = { stars: average(by.map(function (b) { return b.stars })), by: by }
+  })
+  return out
+}
+
+// "4.7".
+function starsText(stars) { return Number(stars).toFixed(1) }
+
+// How far the `i`th of five stars (0 to 4) is filled: 1, 0, or the tenths.
+function starFill(stars, i) { return Math.max(0, Math.min(1, stars - i)) }

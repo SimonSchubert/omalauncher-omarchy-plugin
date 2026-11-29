@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
 const source = readFileSync(new URL("../Store.js", import.meta.url), "utf8").replace(/^\.pragma library\s*/, "")
-const S = new Function(source + "\nreturn { parse, compareVersions, status, supported, preview, filter, tabs, tabLabel, isNew }")()
+const S = new Function(source + "\nreturn { parse, compareVersions, status, supported, preview, filter, tabs, tabLabel, isNew, starsByPlace, rankingModels, ratings, average, starsText, starFill, DEFAULT_RANKING }")()
 
 const entry = { id: "a/clock", name: "clock", author: "a", version: "1.2", commands: ["date"], requires: { pacman: ["coreutils"] }, category: "time" }
 
@@ -100,4 +100,61 @@ test("filter narrows to a tab and a search", () => {
   assert.deepEqual(ids("", "brand-new"), ["e/zoo"])
   assert.deepEqual(ids("", "installed"), ["a/clock", "c/x"])
   assert.deepEqual(ids("", "new"), ["c/x", "b/news"])
+})
+
+test("stars go by place, not points, as Catalog.stars places them", () => {
+  // 13 rated, best first: 5.0 down to 3.8 in even steps of 0.1.
+  const elos = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`s/w${i + 1}`, 2500 - (i + 1) * 10]))
+  const stars = S.starsByPlace(elos)
+  assert.deepEqual(Object.keys(elos).map((id) => stars[id]), Array.from({ length: 13 }, (_, i) => (50 - i) / 10))
+  // More of them than tenths: neighbours share one, still from 5.0 to 3.8.
+  const many = S.starsByPlace(Object.fromEntries(Array.from({ length: 340 }, (_, i) => [`s/w${i + 1}`, 3000 - i])))
+  assert.equal(many["s/w1"], 5)
+  assert.equal(many["s/w340"], 3.8)
+  assert.equal(new Set(Object.values(many)).size, 13)
+  // The same order on a wider spread gets the same stars.
+  const wide = S.starsByPlace(Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`s/w${i + 1}`, 3000 - (i + 1) * 90])))
+  assert.deepEqual(Object.values(wide).sort(), Object.values(stars).sort())
+  assert.deepEqual(S.starsByPlace({ "s/one": 1500 }), { "s/one": 5 })
+  assert.deepEqual(S.starsByPlace({}), {})
+})
+
+test("a catalog from before per-model ratings is Claude's stars alone", () => {
+  const ws = [{ id: "s/a", elo: 1800, stars: 5 }, { id: "s/b", elo: 1400, stars: 3.8 }, { id: "s/c" }, { id: "s/d", stars: 7 }]
+  assert.deepEqual(S.rankingModels(ws), [S.DEFAULT_RANKING])
+  const r = S.ratings(ws)
+  assert.deepEqual(r["s/a"], { stars: 5, by: [{ model: "claude-sonnet", name: "Claude", stars: 5 }] })
+  assert.equal(r["s/b"].stars, 3.8)
+  // Unrated, or stars out of range: no rating.
+  assert.equal(r["s/c"], undefined)
+  assert.equal(r["s/d"], undefined)
+  assert.deepEqual(S.rankingModels([{ id: "s/c" }]), [])
+})
+
+test("the store shows the average of the models that rated it", () => {
+  const claude = S.DEFAULT_RANKING, grok = "grok-4.7"
+  const ws = [
+    { id: "s/pinned", elo: 2000, stars: 5, ratings: { [claude]: 2000 } },
+    { id: "s/low", elo: 1200, stars: 3.8, ratings: { [claude]: 1200, [grok]: 1900 } },
+    { id: "s/high", elo: 1600, stars: 4.4, ratings: { [claude]: 1600, [grok]: 2100, "Bad Id": 9 } },
+  ]
+  assert.deepEqual(S.rankingModels(ws), [claude, grok])
+  const r = S.ratings(ws)
+  // Grok places its own two: best 5.0, last 3.8. Claude's stay the baked ones.
+  assert.deepEqual(r["s/high"].by.map((b) => [b.name, b.stars]), [["Claude", 4.4], ["Grok", 5]])
+  assert.equal(r["s/high"].stars, 4.7)
+  assert.equal(r["s/low"].stars, 3.8)
+  // Grok hasn't rated it, so it's Claude's alone.
+  assert.deepEqual(r["s/pinned"].by.map((b) => b.model), [claude])
+  assert.equal(r["s/pinned"].stars, 5)
+  // A model the plugin doesn't know is named by its id.
+  assert.equal(S.ratings([{ id: "s/x", ratings: { "gemini-9": 1500 } }])["s/x"].by[0].name, "gemini-9")
+})
+
+test("averages round to tenths; stars print with one decimal and fill by tenths", () => {
+  assert.equal(S.average([5, 4]), 4.5)
+  assert.equal(S.average([4.2, 4.3]), 4.3)
+  assert.equal(S.average([]), null)
+  assert.equal(S.starsText(5), "5.0")
+  assert.deepEqual([0, 1, 2, 3, 4].map((i) => S.starFill(4.3, i)).map((f) => Math.round(f * 10) / 10), [1, 1, 1, 1, 0.3])
 })

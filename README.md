@@ -12,8 +12,10 @@ phone and this app install it from.
   by side, the `koi-pond` under them. Remove them as any other; they don't
   come back.
 - **Store**: the reviewed widgets, with their previews in your Omarchy
-  theme. A widget's page lists every command it runs and every package it
-  needs before you install it.
+  theme and their AI rating in stars, as the phone shows them: AI models
+  compared each one with the others in the store, not people's reviews. A
+  widget's page lists every command it runs and every package it needs
+  before you install it.
 - **Publish**: one pull request to the store from your GitHub account,
   the same as the phone's publish button.
 - **Share**: a widget as a QR code. Scan it with an Android phone and it

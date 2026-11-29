@@ -37,6 +37,11 @@ Item {
 
   readonly property var shown: Store.filter(root.widgets, root.query, root.tab, root.app.records, root.today)
 
+  // Each widget's AI rating, id to { stars, by }, placed among this catalog.
+  readonly property var ratings: Store.ratings(root.widgets)
+  // Whether the open page explains its rating.
+  property bool explaining: false
+
   function load(force) {
     if (root.loading || (root.widgets.length && !force)) return
     root.loading = true
@@ -72,6 +77,7 @@ Item {
   function openPage(w) {
     root.current = w
     root.missing = []
+    root.explaining = false
     page.contentY = 0
     root.checkPackages()
   }
@@ -118,7 +124,8 @@ Item {
 
   // True when it stepped back; false on the bare catalog, which the app leaves.
   function back() {
-    if (root.current) root.current = null
+    if (root.explaining) root.explaining = false
+    else if (root.current) root.current = null
     else if (root.query) root.query = ""
     else if (root.tab !== "all") root.tab = "all"
     else return false
@@ -128,6 +135,48 @@ Item {
   function key(event) {
     if (event.text === "/" && !search.activeFocus) { search.forceActiveFocus(); return true }
     return false
+  }
+
+  // Out of 5, the last one filled as far as its tenths go, and its number.
+  component StarRow: Row {
+    id: starRow
+    property real stars: 0
+    spacing: 8
+    Row {
+      anchors.verticalCenter: parent.verticalCenter
+      Repeater {
+        model: 5
+        delegate: Item {
+          required property int index
+          width: empty.implicitWidth
+          height: empty.implicitHeight
+          Label {
+            id: empty
+            ui: root.ui
+            text: "★"
+            color: root.ui.alpha(root.ui.muted, 0.4)
+            font.pixelSize: root.ui.fs.body
+          }
+          Item {
+            width: parent.width * Store.starFill(starRow.stars, parent.index)
+            height: parent.height
+            clip: true
+            Label {
+              ui: root.ui
+              text: "★"
+              color: root.ui.accent
+              font.pixelSize: root.ui.fs.body
+            }
+          }
+        }
+      }
+    }
+    Label {
+      ui: root.ui
+      anchors.verticalCenter: parent.verticalCenter
+      text: Store.starsText(starRow.stars)
+      font.pixelSize: root.ui.fs.caption
+    }
   }
 
   // ------------------------------------------------------------ catalog
@@ -290,12 +339,23 @@ Item {
               id: by
               ui: root.ui
               anchors.left: parent.left
-              anchors.right: badge.left
+              anchors.right: rated.left
               anchors.rightMargin: 6
               text: "by " + card.modelData.author
               color: root.ui.muted
               font.pixelSize: root.ui.fs.caption
               elide: Text.ElideRight
+            }
+            // As the launcher lists it: the number, then a star; the page says what rated it.
+            Label {
+              id: rated
+              ui: root.ui
+              readonly property var rating: root.ratings[card.modelData.id] || null
+              anchors.right: badge.left
+              anchors.rightMargin: badge.text ? 8 : 0
+              text: rating ? Store.starsText(rating.stars) + " ★" : ""
+              color: root.ui.muted
+              font.pixelSize: root.ui.fs.caption
             }
             Label {
               id: badge
@@ -426,6 +486,40 @@ Item {
           wrapMode: Text.Wrap
         }
 
+        // The store's AI ranking (tools/rank.py in omarchy-widgets), not
+        // people's votes; a click says so and lists each model's stars.
+        Column {
+          id: aiRating
+          readonly property var rating: root.current ? root.ratings[root.current.id] || null : null
+          visible: !!rating
+          width: parent.width
+          spacing: root.ui.space / 2
+
+          Item {
+            width: rateRow.implicitWidth
+            height: rateRow.implicitHeight
+            Row {
+              id: rateRow
+              spacing: 8
+              StarRow { stars: aiRating.rating ? aiRating.rating.stars : 0 }
+              Label {
+                ui: root.ui
+                anchors.verticalCenter: parent.verticalCenter
+                text: "AI rating"
+                color: rateHover.containsMouse ? root.ui.fg : root.ui.muted
+                font.pixelSize: root.ui.fs.caption
+              }
+            }
+            MouseArea {
+              id: rateHover
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.explaining = !root.explaining
+            }
+          }
+        }
+
         Rectangle {
           width: parent.width
           height: 220
@@ -542,6 +636,78 @@ Item {
         ui: root.ui
         text: "Source"
         onClicked: root.app.openUrl("https://github.com/" + root.app.repo + "/tree/main/widgets/" + (panel.w.id || ""))
+      }
+    }
+
+    // What the rating is, as the phone's dialog says it: an AI's comparison,
+    // not people's reviews, and each model's own stars.
+    Rectangle {
+      anchors.fill: parent
+      visible: root.explaining && !!aiRating.rating
+      color: root.ui.alpha(root.ui.bg, 0.7)
+      MouseArea { anchors.fill: parent; onClicked: root.explaining = false }
+
+      Rectangle {
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 2 * root.ui.space, 440)
+        height: how.implicitHeight + 2 * root.ui.space
+        color: root.ui.bg
+        border.width: 1
+        border.color: root.ui.border
+        MouseArea { anchors.fill: parent }
+
+        Column {
+          id: how
+          x: root.ui.space; y: root.ui.space
+          width: parent.width - 2 * root.ui.space
+          spacing: root.ui.space
+
+          Label {
+            ui: root.ui
+            text: "AI rating"
+            font.pixelSize: root.ui.fs.title
+          }
+          Label {
+            ui: root.ui
+            width: parent.width
+            text: "Not reviews from people. Each AI model below was shown this one side by side with others from the store, many times over, and asked each time which looks more polished and which one you'd rather keep using. Those picks rank the whole store, and the stars are the average of their ratings."
+            color: root.ui.muted
+            wrapMode: Text.Wrap
+          }
+          Label {
+            ui: root.ui
+            text: "ranked by"
+            color: root.ui.muted
+            font.pixelSize: root.ui.fs.caption
+          }
+          Repeater {
+            model: aiRating.rating ? aiRating.rating.by : []
+            delegate: Item {
+              required property var modelData
+              width: how.width
+              height: byStars.height
+              Label {
+                ui: root.ui
+                anchors.verticalCenter: parent.verticalCenter
+                text: modelData.name
+                font.pixelSize: root.ui.fs.body
+              }
+              StarRow { id: byStars; anchors.right: parent.right; stars: modelData.stars }
+            }
+          }
+          Item {
+            width: parent.width
+            height: closeRating.height
+            Btn {
+              id: closeRating
+              anchors.right: parent.right
+              ui: root.ui
+              primary: true
+              text: "Close"
+              onClicked: root.explaining = false
+            }
+          }
+        }
       }
     }
   }
