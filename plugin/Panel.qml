@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import ".."
 import "../BoardLayout.js" as Layout
@@ -79,11 +80,11 @@ Panel {
       active: root.opened
       sourceComponent: App {
         cellPitch: root.cellPitch
-        background: Color.popups.background
+        background: Commons.Color.popups.background
         // Bordered, as the Display panel's scale pills: the theme's controls, hover and press.
         button: Component {
           Button {
-            readonly property color restingForeground: root.bar ? root.bar.foreground : Color.foreground
+            readonly property color restingForeground: root.bar ? root.bar.foreground : Commons.Color.foreground
             bordered: true
             fontSize: Style.font.caption
             fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
