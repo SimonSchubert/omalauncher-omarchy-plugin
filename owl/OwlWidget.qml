@@ -633,7 +633,7 @@ Item {
   function post(url, body, headers, slot, method, pin) {
     if (root.frameHeld("post")) return
     var json = Array.isArray(body) || body instanceof Map
-    var where = url.replace(/\?.*/, "?…")
+    var where = root.origin(url) || "a malformed URL"
     var typed = false
     for (var k in headers) if (k.toLowerCase() === "content-type") typed = true
     var sent = Object.assign({}, headers)
@@ -714,7 +714,7 @@ Item {
       var call = httpCall.createObject(root, { command: command, config: config.join("\n") + "\n", done: function(exit, status, next, text, err) {
         if (exit !== 0) return done(exit === 28 ? 124 : 0, "", exit === 28 ? "timed out"
           : exit === 63 ? "answer over " + (root.maxAnswer >> 20) + " MB"
-          : err.replace(/^curl: \(\d+\) /, "").trim() || "curl exited " + exit)
+          : root.curlFailure(exit))
         if ([301, 302, 303, 307, 308].indexOf(status) < 0 || next === "") return done(status, text, "")
         if (redirects >= root.maxRedirects) return done(0, "", "too many redirects")
         // 303 asks for a GET, as 301 and 302 do for a POST; the others send the same again.
@@ -737,6 +737,17 @@ Item {
     if (body !== null && body !== "" && to !== root.origin(target))
       return "redirected to another server (" + to.replace(/^https?:\/\//, "") + "), which would get the request's body: not followed"
     return ""
+  }
+
+  // What a failed request lands in the widget's errors file as: never curl's own
+  // words, which can quote the URL and so a key in its path.
+  function curlFailure(exit) {
+    return exit === 6 ? "can't resolve the host"
+      : exit === 7 ? "can't connect"
+      : exit === 35 || exit === 60 ? "TLS handshake failed"
+      : exit === 52 ? "empty answer"
+      : exit === 56 ? "connection lost"
+      : "request failed (curl exited " + exit + ")"
   }
 
   // A URL's scheme, host and port, the port written out: "https://api.example.com:443".

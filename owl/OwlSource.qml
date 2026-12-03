@@ -155,8 +155,8 @@ Item {
       var ok = code >= 200 && code < 300
       if (root.spec.status) root.widget.sourceStatus(root.spec.slot, code, text, err, root.spec.json, ok)
       else if (ok) root.push(text)
-      // Without the query, which is where a key goes: this lands in the widget's errors file.
-      else root.widget.report(root.spec.name + ": " + (err || "HTTP " + code + " from " + url.replace(/\?.*/, "?…")))
+      // The origin alone, since a key can be in the path as well as the query: this lands in the widget's errors file.
+      else root.widget.report(root.spec.name + ": " + (err || "HTTP " + code) + " from " + (root.widget.origin(url) || "a malformed URL"))
     }, root.spec.pin(), true)
   }
 

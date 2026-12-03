@@ -484,6 +484,7 @@ Item {
             anchors.fill: widget
             visible: !!widget.error
             text: widget.error
+            textFormat: Text.PlainText
             color: widget.ink("red")
             font.family: root.ui.font
             font.pixelSize: Math.max(9, 10 * root.dp)

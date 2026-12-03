@@ -57,6 +57,7 @@ Item {
         id: label
         anchors.centerIn: parent
         text: btn.text
+        textFormat: Text.PlainText
         color: btn.foreground
         font.family: root.ui.font
         font.pixelSize: root.ui.fs.caption
