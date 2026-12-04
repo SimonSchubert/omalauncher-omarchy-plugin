@@ -53,16 +53,12 @@ That unloads it from the shell and deletes the clone. Your widgets stay in
 `~/.config/omarchy-widgets` and the board's arrangement in
 `~/.local/state/omarchy-widgets`; delete those too to leave nothing behind.
 
-Elsewhere, as a window of its own at twelve columns, from the AUR:
-
-```sh
-yay -S omarchy-widgets
-```
-
-Open **Widgets** from the app menu, or bind it in `~/.config/hypr/bindings.lua`:
+Elsewhere, as a window of its own at twelve columns, run `bin/omarchy-widgets`
+from a clone of this repo (it raises a running one instead of starting a
+second), or bind it in `~/.config/hypr/bindings.lua`:
 
 ```lua
-o.bind("SUPER + ALT + W", "Widgets", "omarchy-widgets toggle")
+o.bind("SUPER + ALT + W", "Widgets", "~/src/omalauncher-omarchy-plugin/bin/omarchy-widgets toggle")
 ```
 
 ## Writing a widget
@@ -177,7 +173,3 @@ test/cli/run.sh                                   # the command, against a local
 test/desktop/run.sh ../omarchy ~/some-widgets     # screenshots under headless sway, in Docker
 tools/sync-runtime ../omarchy-widgets             # take a newer runtime
 ```
-
-Releasing: tag `vX.Y.Z`, then pin the tarball's sha256 in
-`packaging/PKGBUILD`, regenerate `.SRCINFO` with `makepkg --printsrcinfo`, and
-push both to the AUR.

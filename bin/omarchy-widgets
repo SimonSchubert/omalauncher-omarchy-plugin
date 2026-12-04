@@ -36,8 +36,8 @@ REPO=SimonSchubert/omarchy-widgets
 DIR=${OWL_WIDGETS:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy-widgets}
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-widgets
 CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-widgets
-# The app's QML sits above this script: in the package, /usr/bin/omarchy-widgets
-# links to /usr/share/omarchy-widgets/bin/omarchy-widgets.
+# The app's QML sits above this script, in the plugin's clone; a link to the
+# script (on PATH, say) still finds it.
 APPDIR=${OMARCHY_WIDGETS_APP:-$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)}
 INSTALLED=$STATE/installed.json
 
