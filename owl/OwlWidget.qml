@@ -422,7 +422,7 @@ Item {
     'f=$1',
     'if [[ -f $f && -n $(find "$f" -mmin -1440) ]]; then echo "$f"; exit; fi',
     'mkdir -p "${f%/*}"',
-    'curl -sSfLg --proto =http,https --proto-redir =http,https --max-time 30 --max-filesize "$2" -o "$f.$$" -K - <&0 &',
+    'curl -q -sSfLg --proto =http,https --proto-redir =http,https --max-time 30 --max-filesize "$2" -o "$f.$$" -K - <&0 &',
     'c=$!',
     'trap \'kill $c 2>/dev/null; rm -f "$f.$$"; exit 1\' TERM',
     'if wait $c; then',
@@ -716,7 +716,9 @@ Item {
         for (var k in headers) if (k[0] !== "@") config.push("header = " + root.quote((k + ": " + headers[k]).replace(/[\r\n]/g, " ")))
       if (body !== null) config.push("data-raw = " + root.quote(body))
       // -g: a URL's [1-9] and {a,b} are its own, not a list of URLs to fetch.
-      var command = ["curl", "-sS", "-g", "--proto", "=http,https",
+      // -q, first: not the user's ~/.curlrc, whose location or headers would act
+      // before the checks here (redirectRefused, the same-origin header rule).
+      var command = ["curl", "-q", "-sS", "-g", "--proto", "=http,https",
         "-X", method, "--max-time", left.toFixed(3), "--max-filesize", String(root.maxAnswer),
         "-w", "\n%{http_code}\n%{redirect_url}", "-K", "-"]
       var call = httpCall.createObject(root, { command: command, config: config.join("\n") + "\n", done: function(exit, status, next, text, err) {

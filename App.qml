@@ -185,7 +185,7 @@ Item {
 
   // The store's catalog; then(text, error), one of them "".
   function fetchCatalog(then) {
-    app.run(["curl", "-fsSLg"].concat(app.curlLimits, ["--max-time", "20", "--max-filesize", String(app.maxCatalog), "--", app.store + "/index.json"]),
+    app.run(["curl", "-q", "-fsSLg"].concat(app.curlLimits, ["--max-time", "20", "--max-filesize", String(app.maxCatalog), "--", app.store + "/index.json"]),
       function(code, out, err) {
         if (code === 0) return then(out, "")
         then("", code === 63 ? "its catalog is over " + (app.maxCatalog >> 20) + " MB"
@@ -211,7 +211,7 @@ Item {
     'trap \'rm -f "$tmp"\' EXIT',
     'newer=()',
     '[ -s "$1" ] && newer=(-z "$1")',
-    'curl -fsSLg --proto =http,https --proto-redir =http,https --max-redirs 5 --max-time 30 --max-filesize "$4" "${newer[@]}" -o "$tmp" -- "$2" 2>/dev/null &&',
+    'curl -q -fsSLg --proto =http,https --proto-redir =http,https --max-redirs 5 --max-time 30 --max-filesize "$4" "${newer[@]}" -o "$tmp" -- "$2" 2>/dev/null &&',
     '  [ -s "$tmp" ] && mv "$tmp" "$1"',
     '[ -s "$1" ]'].join("\n")
 
