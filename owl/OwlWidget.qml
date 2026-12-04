@@ -351,11 +351,19 @@ Item {
     root.fontLoaders[name] = loader
     var load = function(file) {
       if (file) loader.source = file
-      else root.report("can't load the font " + url.slice(0, 80))
+      else root.report("can't load the font " + root.fontWhere(url))
       root.fontsLoaded++
     }
     if (/^https?:\/\//i.test(url)) root.fetchFile(url, load, true)
     else load(url)
+  }
+
+  // Where a font that failed came from, as its errors file says it: a web
+  // font's origin only, as a failed source's, never its path or query.
+  function fontWhere(url) {
+    if (/^https?:\/\//i.test(url)) return "from " + (root.origin(url) || "a malformed URL")
+    if (/^data:/i.test(url)) return "embedded in the widget"
+    return "from a local file"
   }
 
   Component {
@@ -363,7 +371,7 @@ Item {
     FontLoader {
       property string from: ""
       onStatusChanged: {
-        if (status === FontLoader.Error) root.report("can't load the font " + from.slice(0, 80))
+        if (status === FontLoader.Error) root.report("can't load the font " + root.fontWhere(from))
         root.fontsLoaded++
       }
     }

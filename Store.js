@@ -146,6 +146,15 @@ function filter(widgets, query, tab, records, today) {
 var DEFAULT_RANKING = "claude-sonnet"
 var RANKING_ID = /^[a-z0-9][a-z0-9.-]{0,40}$/
 var RANKING_NAMES = { "claude-sonnet": "Claude", "grok-4.7": "Grok" }
+// What the rating reads at most, so a big catalog can't hold up the shell: the
+// first MAX_RATED widgets in catalog order (the store has a few hundred), the
+// first MAX_RATING_KEYS keys of each one's ratings, and MAX_RANKINGS models
+// (Claude first, then by id). The rest go unrated. At most
+// MAX_RATED * (MAX_RATING_KEYS + MAX_RANKINGS) steps, and a sort of MAX_RATED
+// per model.
+var MAX_RATED = 2000
+var MAX_RATING_KEYS = 16
+var MAX_RANKINGS = 8
 
 function isNum(v) { return typeof v === "number" && isFinite(v) }
 
@@ -170,22 +179,37 @@ function elo(entry, model) {
   return null
 }
 
-// The models that rated something in `widgets`, Claude first, then by id.
+// The widgets the rating reads: the first MAX_RATED.
+function rated(widgets) { return widgets.length > MAX_RATED ? widgets.slice(0, MAX_RATED) : widgets }
+
+// The first MAX_RATING_KEYS model ids in `entry`'s ratings that hold a number.
+function ratingKeys(entry) {
+  var r = entry.ratings, out = [], seen = 0
+  if (!r || typeof r !== "object") return out
+  for (var k in r) {
+    if (++seen > MAX_RATING_KEYS) break
+    if (RANKING_ID.test(k) && isNum(r[k])) out.push(k)
+  }
+  return out
+}
+
+// The models that rated something in `widgets`, Claude first, then by id; at
+// most MAX_RANKINGS.
 function rankingModels(widgets) {
   var ids = {}
-  widgets.forEach(function (w) {
-    if (w.ratings && typeof w.ratings === "object")
-      Object.keys(w.ratings).forEach(function (k) { if (RANKING_ID.test(k) && isNum(w.ratings[k])) ids[k] = true })
+  rated(widgets).forEach(function (w) {
+    ratingKeys(w).forEach(function (k) { ids[k] = true })
     if (isNum(w.elo) || isNum(w.stars)) ids[DEFAULT_RANKING] = true
   })
   var rest = Object.keys(ids).filter(function (k) { return k !== DEFAULT_RANKING }).sort()
-  return (ids[DEFAULT_RANKING] ? [DEFAULT_RANKING] : []).concat(rest)
+  return (ids[DEFAULT_RANKING] ? [DEFAULT_RANKING] : []).concat(rest).slice(0, MAX_RANKINGS)
 }
 
 // Stars for `model` across `widgets`, one catalog. Claude's are the ones CI
 // baked; another model's go by its own places.
 function starsFor(widgets, model) {
   var out = {}
+  widgets = rated(widgets)
   if (model === DEFAULT_RANKING) {
     widgets.forEach(function (w) { if (isNum(w.stars) && w.stars >= 0 && w.stars <= 5) out[w.id] = w.stars })
     return out
@@ -205,8 +229,9 @@ function average(stars) {
 
 // Each widget's rating: id to { stars, by: [{ model, name, stars }] }, the
 // average and each model's own, in rankingModels' order. Unrated ones are
-// left out.
+// left out, as are those past MAX_RATED.
 function ratings(widgets) {
+  widgets = rated(widgets)
   var models = rankingModels(widgets)
   var per = models.map(function (m) { return starsFor(widgets, m) })
   var out = {}

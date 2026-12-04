@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
 const source = readFileSync(new URL("../Store.js", import.meta.url), "utf8").replace(/^\.pragma library\s*/, "")
-const S = new Function(source + "\nreturn { parse, compareVersions, status, supported, preview, filter, tabs, tabLabel, isNew, starsByPlace, rankingModels, ratings, average, starsText, starFill, DEFAULT_RANKING }")()
+const S = new Function(source + "\nreturn { parse, compareVersions, status, supported, preview, filter, tabs, tabLabel, isNew, starsByPlace, rankingModels, ratings, average, starsText, starFill, DEFAULT_RANKING, MAX_RATED, MAX_RATING_KEYS, MAX_RANKINGS }")()
 
 const entry = { id: "a/clock", name: "clock", author: "a", version: "1.2", commands: ["date"], requires: { pacman: ["coreutils"] }, category: "time" }
 
@@ -149,6 +149,25 @@ test("the store shows the average of the models that rated it", () => {
   assert.equal(r["s/pinned"].stars, 5)
   // A model the plugin doesn't know is named by its id.
   assert.equal(S.ratings([{ id: "s/x", ratings: { "gemini-9": 1500 } }])["s/x"].by[0].name, "gemini-9")
+})
+
+test("the rating reads a bounded part of a big catalog", () => {
+  // Many widgets: the ones past MAX_RATED go unrated.
+  const many = Array.from({ length: S.MAX_RATED + 500 }, (_, i) => ({ id: "s/w" + i, elo: 1000 + i, stars: 4 }))
+  const r = S.ratings(many)
+  assert.equal(Object.keys(r).length, S.MAX_RATED)
+  assert.equal(r["s/w" + S.MAX_RATED], undefined)
+  // Many models: Claude and the first by id, MAX_RANKINGS in all.
+  const ratings = { "claude-sonnet": 1500 }
+  for (let i = 0; i < 100; i++) ratings["m" + String(i).padStart(3, "0")] = 1500
+  const models = S.rankingModels(Array.from({ length: 20 }, (_, i) => ({ id: "s/m" + i, ratings: { ...ratings } })))
+  assert.ok(models.length <= S.MAX_RANKINGS)
+  assert.equal(models[0], "claude-sonnet")
+  // One widget with a huge ratings object: only its first MAX_RATING_KEYS keys are read.
+  const huge = {}
+  for (let i = 0; i < 10000; i++) huge["x" + i] = 1500
+  huge["late-model"] = 1500
+  assert.ok(!S.rankingModels([{ id: "s/h", ratings: huge }]).includes("late-model"))
 })
 
 test("averages round to tenths; stars print with one decimal and fill by tenths", () => {
