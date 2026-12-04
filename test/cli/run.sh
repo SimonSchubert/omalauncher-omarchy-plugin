@@ -95,6 +95,32 @@ check "publish needs meta" 1 "needs meta" "$bin" publish --yes "$t/mine.owl"
 printf 'widget "Mine" {\n  meta { description: "short"; version: "1.0"; license: "MIT" }\n}\n' >"$t/mine.owl"
 check "publish checks the description" 1 "10 to 200" "$bin" publish --yes "$t/mine.owl"
 
+# Without an agent, publish shows all that goes up before it asks: the whole
+# widget and the same-name preview image (a gh that knows no fork stops it there).
+mkdir -p "$t/stub-pub"
+printf '#!/bin/sh
+case "$1 $2" in
+  "auth status") exit 0 ;;
+  "api user") echo tester ;;
+  *) exit 1 ;;
+esac
+' >"$t/stub-pub/gh"
+printf '#!/bin/sh
+exit 22
+' >"$t/stub-pub/curl"
+chmod +x "$t/stub-pub/gh" "$t/stub-pub/curl"
+printf 'widget "Mine" {
+  meta { description: "A widget of mine"; version: "1.0"; license: "MIT" }
+  Text { text: "secret-looking-line" }
+}
+' >"$t/mine.owl"
+printf 'PNG' >"$t/mine.png"
+check "publish shows the whole widget" 1 "secret-looking-line" env PATH="$t/stub-pub:$PATH" "$bin" publish --yes "$t/mine.owl"
+check "and names the preview image it would add" 1 "preview image $t/mine.png" env PATH="$t/stub-pub:$PATH" "$bin" publish --yes "$t/mine.owl"
+check "and asks about it on its own" 1 "Include the preview image?" sh -c "printf 'n\\nn\\n' | script -qec \"PATH='$t/stub-pub:$PATH' '$bin' publish '$t/mine.owl'\" /dev/null"
+check "then which files the pull request holds" 1 "with only the widget" sh -c "printf 'n\\nn\\n' | script -qec \"PATH='$t/stub-pub:$PATH' '$bin' publish '$t/mine.owl'\" /dev/null"
+rm "$t/mine.png"
+
 # With Omarchy's agent, as on the phone: edit, check and publish start it in
 # the widgets folder with a prompt about the file (a stub records them).
 printf '#!/bin/sh\n{ pwd; printf "%%s\\n" "$@"; } >>"%s/agent.log"\n' "$t" >"$t/stub/agent"
@@ -135,5 +161,16 @@ if command -v qrencode >/dev/null; then
   check "share --png draws the code" 0 "" "$bin" share --png="$t/qr.png" "$t/hi.owl"
   check "a PNG" 0 "PNG" file "$t/qr.png"
 fi
+# The link holds the whole widget: qrencode reads it on stdin, never as an
+# argument other local users can see.
+mkdir -p "$t/stub-qr"
+printf '#!/bin/sh
+printf "%%s\n" "$@" >"%s/qr.args"
+cat >"%s/qr.stdin"
+' "$t" "$t" >"$t/stub-qr/qrencode"
+chmod +x "$t/stub-qr/qrencode"
+env PATH="$t/stub-qr:$PATH" "$bin" share --png="$t/qr2.png" "$t/hi.owl" >/dev/null
+check "qrencode gets the link on stdin" 0 "^https://.*#owl1\." cat "$t/qr.stdin"
+check "and not as an argument" 0 "" sh -c "! grep -q owl1 '$t/qr.args'"
 
 exit $failed

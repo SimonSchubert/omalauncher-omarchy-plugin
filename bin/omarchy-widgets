@@ -408,13 +408,14 @@ cmd_share() {
   fi
   if [[ -n $png ]]; then
     need qrencode
-    qrencode -t PNG -l L -s 8 -m 2 -o "$png" "$link" || die "qrencode failed"
+    # Through stdin: an argument shows the whole widget to every local user.
+    printf '%s' "$link" | qrencode -t PNG -l L -s 8 -m 2 -o "$png" || die "qrencode failed"
   fi
   echo "$link"
   # In a terminal, the code itself, to scan off the screen.
   if [[ -z $png && -t 1 ]] && command -v qrencode >/dev/null 2>&1; then
     echo
-    qrencode -t ANSIUTF8 -l L -m 2 "$link"
+    printf '%s' "$link" | qrencode -t ANSIUTF8 -l L -m 2
   fi
 }
 
@@ -497,9 +498,20 @@ instead with the same title and the widget's file in a code block, and give me i
   need gh "https://cli.github.com"
   need curl
 
+  # The exact files that go up, copied once: everything below reads these, so
+  # what you confirm is what is pushed.
+  local stage
+  stage=$(mktemp -d)
+  trap "rm -rf '$stage'" EXIT
+  cp "$file" "$stage/widget.owl"
+  local preview
+  preview="$(dirname "$file")/$(basename "$file" .owl).png"
+  if [[ -f $preview ]]; then cp "$preview" "$stage/preview.png"; else preview=""; fi
+  file=$stage/widget.owl
+
   local name version description license
   name=$(widget_name "$file")
-  [[ -n $name ]] || name=$(basename "$file" .owl | slug)
+  [[ -n $name ]] || name=$(basename "$1" .owl | slug)
   version=$(meta_field "$file" version)
   description=$(meta_field "$file" description)
   license=$(meta_field "$file" license)
@@ -530,12 +542,25 @@ instead with the same title and the widget's file in a code block, and give me i
   echo
   echo "This forks $REPO to your account ($user) if you have no fork yet,"
   echo "pushes the widget to a branch there, and opens a pull request."
-  echo "Everything in the file becomes public: no tokens, personal paths or home location."
   local packages
   packages=$(requires_of "$file" | tr '\n' ' ')
   [[ -n $packages ]] && echo "It declares packages: $packages"
   echo
-  confirm "Open the pull request?" || exit 1
+  echo "Everything uploaded becomes public: no tokens, personal paths or home location."
+  echo "The widget, as $dest ($(wc -c <"$file") bytes). Read all of it:"
+  echo
+  sed 's/^/  /' "$file"
+  echo
+  if [[ -n $preview ]]; then
+    echo "The preview image $preview ($(wc -c <"$stage/preview.png") bytes)"
+    echo "would go up too, as widgets/$slug/$name/preview.png."
+    confirm "Include the preview image?" || rm -f "$stage/preview.png"
+  fi
+  if [[ -f $stage/preview.png ]]; then
+    confirm "Open the pull request with the widget and its preview image?" || exit 1
+  else
+    confirm "Open the pull request with only the widget?" || exit 1
+  fi
 
   gh repo fork "$REPO" --clone=false >/dev/null 2>&1 || true
   local fork
@@ -558,9 +583,7 @@ instead with the same title and the widget's file in a code block, and give me i
 
   mkdir -p "$work/$(dirname "$dest")"
   cp "$file" "$work/$dest"
-  local preview
-  preview="$(dirname "$file")/$(basename "$file" .owl).png"
-  [[ -f $preview ]] && cp "$preview" "$work/widgets/$slug/$name/preview.png"
+  [[ -f $stage/preview.png ]] && cp "$stage/preview.png" "$work/widgets/$slug/$name/preview.png"
   "${git[@]}" add -A "widgets/$slug/$name"
   if "${git[@]}" diff --cached --quiet; then
     echo "The store already has exactly this version of $name."

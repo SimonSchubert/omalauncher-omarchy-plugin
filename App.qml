@@ -141,10 +141,12 @@ Item {
   }
   Timer { id: messageTimer; interval: 8000; onTriggered: app.message = "" }
 
-  // Runs a command; then(code, stdout, stderr).
-  function run(command, then) {
+  // Runs a command; then(code, stdout, stderr). input, if given, goes to its
+  // stdin, never into an argument other local users can read.
+  function run(command, then, input) {
     var p = runner.createObject(app, { command: command })
     p.then = then || null
+    if (input !== undefined) { p.input = input; p.stdinEnabled = true }
     p.running = true
   }
   Component {
@@ -152,6 +154,12 @@ Item {
     Process {
       id: proc
       property var then: null
+      property var input: null
+      onStarted: {
+        if (proc.input === null) return
+        proc.write(proc.input)
+        proc.stdinEnabled = false
+      }
       stdout: StdioCollector { id: out }
       stderr: StdioCollector { id: err }
       onExited: (code) => {

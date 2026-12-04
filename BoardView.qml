@@ -732,7 +732,7 @@ Item {
     own: !root.selectedStoreId
     onDismissed: root.sharing = null
     onCopyLink: {
-      Quickshell.execDetached(["wl-copy", "--", root.sharing.link])
+      root.app.run(["wl-copy"], null, root.sharing.link)
       root.app.say("Copied the link to " + root.sharing.name)
     }
     onCheckSecrets: { root.sharing = null; root.check() }
