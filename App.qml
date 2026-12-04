@@ -39,6 +39,9 @@ Item {
   readonly property string stateHome: Quickshell.env("XDG_STATE_HOME") || app.home + "/.local/state"
   readonly property string dir: (Quickshell.env("OWL_WIDGETS") || app.configHome + "/omarchy-widgets").replace(/\/+$/, "")
   readonly property string stateDir: app.stateHome + "/omarchy-widgets"
+  // Share codes hold a whole widget: a private folder, in memory if it can be.
+  readonly property string shareDir: Quickshell.env("XDG_RUNTIME_DIR")
+    ? Quickshell.env("XDG_RUNTIME_DIR") + "/omarchy-widgets" : app.stateDir + "/share"
   readonly property string store: (Quickshell.env("OMARCHY_WIDGETS_STORE") || "https://simonschubert.github.io/omarchy-widgets").replace(/\/+$/, "")
   readonly property string repo: "SimonSchubert/omarchy-widgets"
   readonly property string bin: Quickshell.env("OMARCHY_WIDGETS_BIN") || app.localPath(Qt.resolvedUrl("bin/omarchy-widgets"))

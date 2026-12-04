@@ -409,7 +409,8 @@ cmd_share() {
   if [[ -n $png ]]; then
     need qrencode
     # Through stdin: an argument shows the whole widget to every local user.
-    printf '%s' "$link" | qrencode -t PNG -l L -s 8 -m 2 -o "$png" || die "qrencode failed"
+    # The code holds the whole widget too: readable only by you.
+    (umask 077 && rm -f "$png" && printf '%s' "$link" | qrencode -t PNG -l L -s 8 -m 2 -o "$png") || die "qrencode failed"
   fi
   echo "$link"
   # In a terminal, the code itself, to scan off the screen.
@@ -567,24 +568,30 @@ instead with the same title and the widget's file in a code block, and give me i
   fork=$(gh api "repos/$user/omarchy-widgets" --jq 'select(.parent.full_name == "'"$REPO"'") | .full_name' 2>/dev/null || true)
   [[ -n $fork ]] || die "couldn't find your fork $user/omarchy-widgets of $REPO"
 
-  # A sparse checkout of the fork: the store's previews are most of its size.
-  local work=$CACHE/fork
+  # A new sparse clone of the fork for each publish, removed after: nothing
+  # from an earlier attempt can ride along. (Older versions kept one here.)
+  rm -rf "$CACHE/fork"
+  local work
+  work=$(mktemp -d)
+  trap "rm -rf '$stage' '$work'" EXIT
   local git=(git -C "$work" -c credential.helper= -c "credential.helper=!gh auth git-credential")
-  if [[ ! -d $work/.git ]] || [[ $(git -C "$work" remote get-url origin 2>/dev/null) != "https://github.com/$fork.git" ]]; then
-    rm -rf "$work"
-    mkdir -p "$CACHE"
-    git clone -q --filter=blob:none --no-checkout "https://github.com/$fork.git" "$work"
-    "${git[@]}" remote add upstream "https://github.com/$REPO.git"
-  fi
+  git clone -q --filter=blob:none --no-checkout "https://github.com/$fork.git" "$work" ||
+    die "couldn't clone your fork $fork"
+  "${git[@]}" remote add upstream "https://github.com/$REPO.git"
   "${git[@]}" sparse-checkout set --no-cone "/$dest" "/widgets/$slug/$name/preview.png"
   "${git[@]}" fetch -q --filter=blob:none upstream main
   local branch="widget/$name"
   "${git[@]}" checkout -q -B "$branch" upstream/main
 
   mkdir -p "$work/$(dirname "$dest")"
+  # Only the confirmed files: the widget, and the preview if you said yes.
+  local files=("$dest")
   cp "$file" "$work/$dest"
-  [[ -f $stage/preview.png ]] && cp "$stage/preview.png" "$work/widgets/$slug/$name/preview.png"
-  "${git[@]}" add -A "widgets/$slug/$name"
+  if [[ -f $stage/preview.png ]]; then
+    cp "$stage/preview.png" "$work/widgets/$slug/$name/preview.png"
+    files+=("widgets/$slug/$name/preview.png")
+  fi
+  "${git[@]}" add -- "${files[@]}"
   if "${git[@]}" diff --cached --quiet; then
     echo "The store already has exactly this version of $name."
     return 0

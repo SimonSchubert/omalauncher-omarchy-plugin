@@ -277,17 +277,28 @@ Item {
   function share() {
     if (!root.selectedPath) return
     var name = root.title(root.selected)
-    var png = root.app.stateDir + "/share-" + (++root.shareCount) + ".png"
+    var n = ++root.shareCount
+    var png = root.app.shareDir + "/share-" + n + ".png"
     root.sharing = { name: name, link: "", png: "", error: "" }
-    // Earlier codes go: only the one on screen is kept.
-    root.app.run(["bash", "-c", "rm -f \"$1\"/share-*.png; exec \"$2\" share --png=\"$3\" \"$4\"", "share",
-                  root.app.stateDir, root.app.bin, png, root.selectedPath], function(code, out, err) {
-      if (!root.sharing || root.sharing.name !== name) return
+    // Earlier codes go (and any an older version left in the state folder):
+    // only the one on screen is kept, in a folder only you can read.
+    root.app.run(["bash", "-c", "umask 077; mkdir -p \"$1\" && chmod 700 \"$1\" && rm -f \"$1\"/share-*.png \"$5\"/share-*.png && exec \"$2\" share --png=\"$3\" \"$4\"", "share",
+                  root.app.shareDir, root.app.bin, png, root.selectedPath, root.app.stateDir], function(code, out, err) {
+      if (!root.sharing || root.shareCount !== n) {
+        // Closed, or shared again, before this code was made.
+        root.app.run(["rm", "-f", "--", png])
+        return
+      }
       root.sharing = code === 0
         ? { name: name, link: out.trim(), png: "file://" + png, error: "" }
         : { name: name, link: "", png: "", error: root.app.errorText(err) || "Could not make a QR code" }
     })
   }
+
+  // Once the sheet closes, its code goes too.
+  function dropShareCodes() { root.app.run(["bash", "-c", "rm -f \"$1\"/share-*.png", "drop", root.app.shareDir]) }
+  onSharingChanged: if (!root.sharing) root.dropShareCodes()
+  Component.onDestruction: Quickshell.execDetached(["bash", "-c", "rm -f \"$1\"/share-*.png", "drop", root.app.shareDir])
 
   function uninstall() {
     var id = root.selectedStoreId
@@ -732,7 +743,8 @@ Item {
     own: !root.selectedStoreId
     onDismissed: root.sharing = null
     onCopyLink: {
-      root.app.run(["wl-copy"], null, root.sharing.link)
+      // --sensitive: clipboard history managers leave it out.
+      root.app.run(["wl-copy", "--sensitive"], null, root.sharing.link)
       root.app.say("Copied the link to " + root.sharing.name)
     }
     onCheckSecrets: { root.sharing = null; root.check() }

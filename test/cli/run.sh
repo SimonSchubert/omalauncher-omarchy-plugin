@@ -119,6 +119,40 @@ check "publish shows the whole widget" 1 "secret-looking-line" env PATH="$t/stub
 check "and names the preview image it would add" 1 "preview image $t/mine.png" env PATH="$t/stub-pub:$PATH" "$bin" publish --yes "$t/mine.owl"
 check "and asks about it on its own" 1 "Include the preview image?" sh -c "printf 'n\\nn\\n' | script -qec \"PATH='$t/stub-pub:$PATH' '$bin' publish '$t/mine.owl'\" /dev/null"
 check "then which files the pull request holds" 1 "with only the widget" sh -c "printf 'n\\nn\\n' | script -qec \"PATH='$t/stub-pub:$PATH' '$bin' publish '$t/mine.owl'\" /dev/null"
+
+# Through to the pull request, against local repos for the store and a fork:
+# each publish clones the fork afresh, and commits only the confirmed files,
+# whatever an earlier, interrupted attempt left behind.
+mkdir -p "$t/remote/SimonSchubert" "$t/remote/tester" "$t/seed"
+git -C "$t/seed" init -q -b main
+git -C "$t/seed" -c user.name=t -c user.email=t@t commit -q --allow-empty -m store
+git clone -q --bare "$t/seed" "$t/remote/SimonSchubert/omarchy-widgets.git"
+git clone -q --bare "$t/seed" "$t/remote/tester/omarchy-widgets.git"
+git -C "$t/remote/SimonSchubert/omarchy-widgets.git" config uploadpack.allowFilter true
+git -C "$t/remote/tester/omarchy-widgets.git" config uploadpack.allowFilter true
+cat >"$t/stub-pub/gh" <<'GH'
+#!/bin/sh
+case "$1 $2" in
+  "auth status" | "repo fork") exit 0 ;;
+  "api user") case "$*" in *.id*) echo 7 ;; *) echo tester ;; esac ;;
+  "api repos/tester/omarchy-widgets") echo tester/omarchy-widgets ;;
+  "auth git-credential") exit 0 ;;
+  "pr list") exit 0 ;;
+  "pr create") echo "https://example.invalid/pr/1" ;;
+  *) exit 1 ;;
+esac
+GH
+mkdir -p "$t/cache/omarchy-widgets/fork/widgets/tester/mine"
+printf 'PNG' >"$t/cache/omarchy-widgets/fork/widgets/tester/mine/preview.png"
+pub() { # answers for: the preview, the pull request
+  sh -c "printf '$1\\n$2\\n' | script -qec \"env PATH='$t/stub-pub:$PATH' GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.file://$t/remote/.insteadOf GIT_CONFIG_VALUE_0=https://github.com/ '$bin' publish '$t/mine.owl'\" /dev/null"
+}
+check "publish opens the pull request" 0 "Opened https://example.invalid/pr/1" pub n y
+check "with only the widget when the preview is declined" 0 "^widgets/tester/mine/widget.owl$" sh -c "git -C '$t/remote/tester/omarchy-widgets.git' ls-tree -r --name-only widget/mine | tee /dev/stderr | grep -v preview"
+check "no preview from an earlier attempt" 1 "" sh -c "git -C '$t/remote/tester/omarchy-widgets.git' ls-tree -r --name-only widget/mine | grep preview"
+check "and no clone kept between attempts" 1 "" test -e "$t/cache/omarchy-widgets/fork"
+check "a yes adds the preview" 0 "Opened" pub y y
+check "as preview.png" 0 "preview.png" git -C "$t/remote/tester/omarchy-widgets.git" ls-tree -r --name-only widget/mine
 rm "$t/mine.png"
 
 # With Omarchy's agent, as on the phone: edit, check and publish start it in
@@ -160,6 +194,7 @@ check "a paste over 256 KB is refused" 1 "over 256 KB" "$bin" import --yes "w#dp
 if command -v qrencode >/dev/null; then
   check "share --png draws the code" 0 "" "$bin" share --png="$t/qr.png" "$t/hi.owl"
   check "a PNG" 0 "PNG" file "$t/qr.png"
+  check "readable only by you" 0 "^600$" stat -c %a "$t/qr.png"
 fi
 # The link holds the whole widget: qrencode reads it on stdin, never as an
 # argument other local users can see.
