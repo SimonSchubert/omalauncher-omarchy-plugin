@@ -17,6 +17,26 @@ function parse(text) {
   })
 }
 
+// A SHA-256 as the index writes it: an entry without one can't be checked, so
+// it isn't installed.
+function validSha(v) { return typeof v === "string" && /^[0-9a-f]{64}$/.test(v) }
+
+// A package name as Arch allows it (bin/omarchy-widgets' valid_package): never
+// one that starts with - and so could be read as an option.
+function validPackage(p) { return typeof p === "string" && p.length <= 127 && /^[a-z0-9@_+][a-z0-9@._+-]*$/.test(p) }
+
+// The packages `entry` needs, or null when its list isn't one of valid names.
+function packages(entry) {
+  var r = entry.requires
+  if (!r || r.pacman === undefined || r.pacman === null) return []
+  if (!Array.isArray(r.pacman) || !r.pacman.every(validPackage)) return null
+  return r.pacman
+}
+
+// Whether the store page may offer to install `entry`: a valid digest to bind
+// the download to, and packages that are valid names.
+function installable(entry) { return !!entry && validSha(entry.sha256) && packages(entry) !== null }
+
 // "1.10" > "1.9"; "1.0" == "1".
 function compareVersions(a, b) {
   var x = String(a || "0").split(/[.-]/), y = String(b || "0").split(/[.-]/)

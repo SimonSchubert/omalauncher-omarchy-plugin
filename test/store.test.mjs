@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
 const source = readFileSync(new URL("../Store.js", import.meta.url), "utf8").replace(/^\.pragma library\s*/, "")
-const S = new Function(source + "\nreturn { parse, compareVersions, status, supported, preview, filter, tabs, tabLabel, isNew, starsByPlace, rankingModels, ratings, average, starsText, starFill, DEFAULT_RANKING, MAX_RATED, MAX_RATING_KEYS, MAX_RANKINGS }")()
+const S = new Function(source + "\nreturn { parse, compareVersions, status, supported, preview, filter, tabs, tabLabel, isNew, starsByPlace, rankingModels, ratings, average, starsText, starFill, validSha, validPackage, packages, installable, DEFAULT_RANKING, MAX_RATED, MAX_RATING_KEYS, MAX_RANKINGS }")()
 
 const entry = { id: "a/clock", name: "clock", author: "a", version: "1.2", commands: ["date"], requires: { pacman: ["coreutils"] }, category: "time" }
 
@@ -168,6 +168,20 @@ test("the rating reads a bounded part of a big catalog", () => {
   for (let i = 0; i < 10000; i++) huge["x" + i] = 1500
   huge["late-model"] = 1500
   assert.ok(!S.rankingModels([{ id: "s/h", ratings: huge }]).includes("late-model"))
+})
+
+test("only an entry with a valid digest and valid package names is installable", () => {
+  const sha = "a".repeat(64)
+  assert.equal(S.installable({ id: "a/b", sha256: sha }), true)
+  assert.equal(S.installable({ id: "a/b", sha256: sha, requires: { pacman: ["coreutils", "python-numpy", "libc++", "foo@bar"] } }), true)
+  for (const bad of [undefined, "", "0000", "A".repeat(64), "a".repeat(63), "a".repeat(65), 7])
+    assert.equal(S.installable({ id: "a/b", sha256: bad }), false, String(bad))
+  for (const p of ["-Syu", "--config=/tmp/x", ".hidden", "Upper", "a b", "x;y", "", 3, "a".repeat(128)])
+    assert.equal(S.installable({ id: "a/b", sha256: sha, requires: { pacman: ["coreutils", p] } }), false, String(p))
+  assert.equal(S.installable({ id: "a/b", sha256: sha, requires: { pacman: "coreutils" } }), false)
+  assert.deepEqual(S.packages({ requires: { pacman: ["jq"] } }), ["jq"])
+  assert.equal(S.packages({ requires: { pacman: ["jq", "-x"] } }), null)
+  assert.deepEqual(S.packages({}), [])
 })
 
 test("averages round to tenths; stars print with one decimal and fill by tenths", () => {

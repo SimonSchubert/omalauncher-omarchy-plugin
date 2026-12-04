@@ -18,7 +18,7 @@
 # install, packages and publish show what they will do and ask first; --yes
 # skips that. --sha256=<hex> makes install refuse unless the store still lists
 # that file: the app passes the one it showed, so --yes installs only what was
-# read. --terminal runs the command in a terminal window of its own:
+# read. A --sha256 that isn't 64 hex digits, an empty one included, is refused. --terminal runs the command in a terminal window of its own:
 # the app uses it for packages, where sudo may ask questions. publish
 # without an agent opens one itself when it has none, for the GitHub sign-in.
 #
@@ -45,22 +45,34 @@ die() { echo "$me: $*" >&2; exit 1; }
 usage() { sed -n '5,17p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 tilde() { [[ $1 == "$HOME"* ]] && echo "~${1#"$HOME"}" || echo "$1"; }
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 is not installed${2:+ ($2)}"; }
+# A SHA-256 as the store's index writes it.
+valid_sha() { [[ $1 =~ ^[0-9a-f]{64}$ ]]; }
+# A package name as Arch allows it (makepkg's rule): lowercase letters, digits
+# and @._+-, not starting with - or . -- so it can't be read as an option.
+valid_package() { [[ ${#1} -le 127 && $1 =~ ^[a-z0-9@_+][a-z0-9@._+-]*$ ]]; }
+# Dies unless every argument is a valid package name.
+check_packages() {
+  local p
+  for p in "$@"; do valid_package "$p" || die "not a package name: $(printf '%q' "$p")"; done
+}
 
 yes=0
 terminal=0
 png=
 approved=
+has_approved=0
 args=()
 for a in "$@"; do
   case $a in
     --yes | -y) yes=1 ;;
     --terminal) terminal=1 ;;
     --png=*) png=${a#--png=} ;;
-    --sha256=*) approved=${a#--sha256=} ;;
+    --sha256=*) approved=${a#--sha256=}; has_approved=1 ;;
     *) args+=("$a") ;;
   esac
 done
 set -- "${args[@]+"${args[@]}"}"
+((has_approved == 0)) || valid_sha "$approved" || die "--sha256 needs the 64 hex digits of the entry you read"
 
 confirm() {
   ((yes)) && return 0
@@ -115,16 +127,20 @@ widget_name() { title_of "$1" | slug; }
 
 meta_field() { { grep -o "$2:[[:space:]]*\"[^\"]*\"" "$1" || true; } | head -1 | sed 's/.*"\(.*\)"/\1/'; }
 
-# Packages a widget's `requires { pacman: [...] }` lists.
+# Packages a widget's `requires { pacman: [...] }` lists, as written: check them
+# with check_packages before use.
 requires_of() {
   tr '\n' ' ' <"$1" | grep -o 'requires[[:space:]]*{[^}]*}' | grep -o 'pacman:[[:space:]]*\[[^]]*\]' |
     grep -o '"[^"]*"' | tr -d '"' || true
 }
 
+# Of valid package names, those not installed, one a line. -- keeps them
+# operands.
 missing_packages() {
   (($# == 0)) && return 0
+  check_packages "$@"
   command -v pacman >/dev/null 2>&1 || { printf '%s\n' "$@"; return 0; }
-  pacman -T "$@" 2>/dev/null || true
+  pacman -T -- "$@" 2>/dev/null || true
 }
 
 cmd_open() {
@@ -147,6 +163,11 @@ cmd_install() {
   path=$(jq -r .path <<<"$entry")
   sha=$(jq -r .sha256 <<<"$entry")
   [[ $path =~ ^widgets/[a-z0-9/-]+\.owl$ ]] || die "the store lists an odd path for $id: $path"
+  valid_sha "$sha" || die "the store lists no valid SHA-256 for $id, so it can't be checked; not installed"
+  local pkgs=()
+  mapfile -t pkgs < <(jq -r '.requires.pacman // [] | if type == "array" then .[] else error("not a list") end | tostring' <<<"$entry") ||
+    die "the store lists odd packages for $id"
+  check_packages "${pkgs[@]+"${pkgs[@]}"}"
   # A widget above the runtime's owl level would only show its compile error.
   local needs level
   needs=$(jq -r '.owl // 1' <<<"$entry")
@@ -184,7 +205,7 @@ cmd_install() {
 
   echo "installed $DIR/$file"
   local missing
-  missing=$(missing_packages $(jq -r '.requires.pacman[]?' <<<"$entry"))
+  missing=$(missing_packages "${pkgs[@]+"${pkgs[@]}"}")
   [[ -z $missing ]] || echo "needs packages: $(echo $missing)  (omarchy-widgets packages $DIR/$file)"
 }
 
@@ -236,17 +257,18 @@ cmd_remove() {
 cmd_packages() {
   (($# == 1)) || usage
   [[ -f $1 ]] || die "no such file: $1"
-  local missing
-  missing=$(missing_packages $(requires_of "$1"))
-  if [[ -z $missing ]]; then
+  local pkgs=() missing=()
+  mapfile -t pkgs < <(requires_of "$1")
+  check_packages "${pkgs[@]+"${pkgs[@]}"}"
+  mapfile -t missing < <(missing_packages "${pkgs[@]+"${pkgs[@]}"}")
+  if ((${#missing[@]} == 0)); then
     echo "everything $(basename "$1") needs is installed"
     return 0
   fi
   need pacman
-  echo "$(basename "$1") needs: $(echo $missing)"
+  echo "$(basename "$1") needs: ${missing[*]}"
   confirm "Install them with sudo pacman?" || exit 1
-  # shellcheck disable=SC2086
-  sudo pacman -S --needed $missing
+  sudo pacman -S --needed -- "${missing[@]}"
 }
 
 # Omarchy's default agent, in a terminal of its own in the widgets folder,

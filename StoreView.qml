@@ -84,9 +84,10 @@ Item {
 
   function checkPackages() {
     var w = root.current
-    var pkgs = w && w.requires && w.requires.pacman ? w.requires.pacman : []
+    // Only valid names reach pacman, after --, so none is read as an option.
+    var pkgs = w ? Store.packages(w) || [] : []
     if (!pkgs.length) return
-    root.app.run(["bash", "-c", "command -v pacman >/dev/null || { printf '%s\\n' \"$@\"; exit; }; pacman -T \"$@\"; true", "missing"].concat(pkgs),
+    root.app.run(["bash", "-c", "command -v pacman >/dev/null || { printf '%s\\n' \"$@\"; exit; }; pacman -T -- \"$@\"; true", "missing"].concat(pkgs),
       function(code, out) {
         if (root.current === w) root.missing = out.split("\n").filter(function(l) { return l !== "" })
       })
@@ -94,7 +95,7 @@ Item {
 
   function install() {
     var w = root.current
-    if (!w || root.busy) return
+    if (!w || root.busy || !Store.installable(w)) return
     root.busy = true
     root.app.runBin(["install", "--yes", "--sha256=" + w.sha256, w.id], function(ok, out, error) {
       root.busy = false
@@ -614,7 +615,8 @@ Item {
       Btn {
         ui: root.ui
         visible: panel.state_ !== "installed" && panel.state_ !== "newer"
-        enabled: !root.busy
+        // No digest to bind the download to, or packages that aren't names: not offered.
+        enabled: !root.busy && Store.installable(panel.w)
         primary: true
         text: root.busy ? "Installing…" : root.actionLabel(panel.state_)
         onClicked: root.install()

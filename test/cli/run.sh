@@ -20,7 +20,9 @@ printf 'widget "clock" {\n  meta { description: "A clock for testing"; version: 
 sha=$(sha256sum "$t/store/widgets/ann/clock/widget.owl" | cut -d' ' -f1)
 jq -n --arg sha "$sha" '{format: 1, widgets: [
   {id: "ann/clock", name: "clock", author: "ann", version: "1.0", description: "A clock for testing", path: "widgets/ann/clock/widget.owl", sha256: $sha, commands: ["date"], requires: {pacman: ["coreutils"]}},
-  {id: "ann/bad", name: "bad", author: "ann", version: "1.0", description: "Tampered", path: "widgets/ann/clock/widget.owl", sha256: "0000"},
+  {id: "ann/bad", name: "bad", author: "ann", version: "1.0", description: "Tampered", path: "widgets/ann/clock/widget.owl", sha256: ("0" * 64)},
+  {id: "ann/nosha", name: "nosha", author: "ann", version: "1.0", description: "No digest", path: "widgets/ann/clock/widget.owl"},
+  {id: "ann/opt", name: "opt", author: "ann", version: "1.0", description: "An option for a package", path: "widgets/ann/clock/widget.owl", sha256: $sha, requires: {pacman: ["coreutils", "--config=/tmp/x"]}},
   {id: "ann/future", name: "future", author: "ann", version: "1.0", owl: 999, description: "Above the level the runtime runs", path: "widgets/ann/clock/widget.owl", sha256: $sha}
 ]}' >"$t/store/index.json"
 
@@ -58,7 +60,20 @@ rm -rf "$t/widgets" "$t/state"
 
 check "a widget above the runtime's owl level is refused" 1 "needs owl 999" "$bin" install --yes ann/future
 check "and installs nothing" 1 "" test -e "$t/widgets/market-ann-future.owl"
-check "a changed entry is refused" 1 "changed in the store" "$bin" install --yes --sha256=0000 ann/clock
+check "a changed entry is refused" 1 "changed in the store" "$bin" install --yes --sha256="$(printf 'f%.0s' {1..64})" ann/clock
+check "and installs nothing" 1 "" test -e "$t/widgets/market-ann-clock.owl"
+check "an empty --sha256 is refused" 1 "64 hex digits" "$bin" install --yes --sha256= ann/clock
+check "and installs nothing" 1 "" test -e "$t/widgets/market-ann-clock.owl"
+check "a short --sha256 is refused" 1 "64 hex digits" "$bin" install --yes --sha256=0000 ann/clock
+check "and installs nothing" 1 "" test -e "$t/widgets/market-ann-clock.owl"
+check "an entry without a valid digest is refused" 1 "no valid SHA-256" "$bin" install --yes ann/nosha
+check "and installs nothing" 1 "" test -e "$t/widgets/market-ann-nosha.owl"
+check "a package that reads as an option is refused" 1 "not a package name" "$bin" install --yes --sha256="$sha" ann/opt
+check "and installs nothing" 1 "" test -e "$t/widgets/market-ann-opt.owl"
+printf 'widget "Deps" {\n  requires { pacman: ["coreutils", "-Syu"] }\n  Text { text: "x" }\n}\n' >"$t/deps.owl"
+check "packages refuses a name that reads as an option" 1 "not a package name" "$bin" packages --yes "$t/deps.owl"
+printf 'widget "Deps" {\n  requires { pacman: ["coreutils"] }\n  Text { text: "x" }\n}\n' >"$t/deps.owl"
+check "packages with valid names" 0 "everything deps.owl needs is installed" "$bin" packages --yes "$t/deps.owl"
 check "and installs nothing" 1 "" test -e "$t/widgets/market-ann-clock.owl"
 sha=$(jq -r '.widgets[] | select(.id == "ann/clock") | .sha256' "$t/store/index.json")
 check "the approved entry installs" 0 "installed" "$bin" install --yes --sha256="$sha" ann/clock
