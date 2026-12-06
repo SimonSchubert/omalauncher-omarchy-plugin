@@ -273,32 +273,47 @@ Item {
   // phone's camera, which opens it in the launcher (see `omarchy-widgets share`).
   property var sharing: null   // { name, link, png, error }
   property int shareCount: 0
+  // The folder of the code on screen, this board's own: every share gets a new
+  // one (mktemp), so two boards (the panel and the window) never show or
+  // remove each other's codes.
+  property string shareFolder: ""
 
   function share() {
     if (!root.selectedPath) return
     var name = root.title(root.selected)
     var n = ++root.shareCount
-    var png = root.app.shareDir + "/share-" + n + ".png"
+    root.dropShareCode()
     root.sharing = { name: name, link: "", png: "", error: "" }
-    // Earlier codes go (and any an older version left in the state folder):
-    // only the one on screen is kept, in a folder only you can read.
-    root.app.run(["bash", "-c", "umask 077; mkdir -p \"$1\" && chmod 700 \"$1\" && rm -f \"$1\"/share-*.png \"$5\"/share-*.png && exec \"$2\" share --png=\"$3\" \"$4\"", "share",
-                  root.app.shareDir, root.app.bin, png, root.selectedPath, root.app.stateDir], function(code, out, err) {
+    // The folder is printed first, then the link. Codes a version before 1.3.11
+    // left in the state folder go.
+    root.app.run(["bash", "-c", "umask 077; mkdir -p \"$1\" && chmod 700 \"$1\" && rm -f \"$4\"/share-*.png && d=$(mktemp -d \"$1/share.XXXXXXXX\") && echo \"$d\" && exec \"$2\" share --png=\"$d/code.png\" \"$3\"", "share",
+                  root.app.shareDir, root.app.bin, root.selectedPath, root.app.stateDir], function(code, out, err) {
+      var cut = out.indexOf("\n")
+      var folder = cut > 0 ? out.slice(0, cut) : ""
+      if (folder.indexOf(root.app.shareDir + "/share.") !== 0) folder = ""
       if (!root.sharing || root.shareCount !== n) {
         // Closed, or shared again, before this code was made.
-        root.app.run(["rm", "-f", "--", png])
+        root.removeShareFolder(folder)
         return
       }
-      root.sharing = code === 0
-        ? { name: name, link: out.trim(), png: "file://" + png, error: "" }
-        : { name: name, link: "", png: "", error: root.app.errorText(err) || "Could not make a QR code" }
+      if (code !== 0 || !folder) {
+        root.removeShareFolder(folder)
+        root.sharing = { name: name, link: "", png: "", error: root.app.errorText(err) || "Could not make a QR code" }
+        return
+      }
+      root.shareFolder = folder
+      root.sharing = { name: name, link: out.slice(cut + 1).trim(), png: "file://" + folder + "/code.png", error: "" }
     })
   }
 
-  // Once the sheet closes, its code goes too.
-  function dropShareCodes() { root.app.run(["bash", "-c", "rm -f \"$1\"/share-*.png", "drop", root.app.shareDir]) }
-  onSharingChanged: if (!root.sharing) root.dropShareCodes()
-  Component.onDestruction: Quickshell.execDetached(["bash", "-c", "rm -f \"$1\"/share-*.png", "drop", root.app.shareDir])
+  function removeShareFolder(folder) { if (folder) root.app.run(["rm", "-rf", "--", folder]) }
+  // Once the sheet closes, or another share replaces it, its code goes too.
+  function dropShareCode() {
+    root.removeShareFolder(root.shareFolder)
+    root.shareFolder = ""
+  }
+  onSharingChanged: if (!root.sharing) root.dropShareCode()
+  Component.onDestruction: if (root.shareFolder) Quickshell.execDetached(["rm", "-rf", "--", root.shareFolder])
 
   function uninstall() {
     var id = root.selectedStoreId

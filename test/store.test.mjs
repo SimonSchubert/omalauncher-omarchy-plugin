@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
 const source = readFileSync(new URL("../Store.js", import.meta.url), "utf8").replace(/^\.pragma library\s*/, "")
-const S = new Function(source + "\nreturn { parse, compareVersions, status, supported, preview, filter, tabs, tabLabel, isNew, starsByPlace, rankingModels, ratings, average, starsText, starFill, validSha, validPackage, packages, installable, DEFAULT_RANKING, MAX_RATED, MAX_RATING_KEYS, MAX_RANKINGS }")()
+const S = new Function(source + "\nreturn { parse, compareVersions, status, supported, preview, filter, tabs, tabLabel, isNew, starsByPlace, rankingModels, ratings, average, starsText, starFill, validSha, validPackage, packages, installable, DEFAULT_RANKING, MAX_WIDGETS, MAX_TEXT, MAX_RATED, MAX_RATING_KEYS, MAX_RANKINGS }")()
 
 const entry = { id: "a/clock", name: "clock", author: "a", version: "1.2", commands: ["date"], requires: { pacman: ["coreutils"] }, category: "time" }
 
@@ -13,6 +13,20 @@ test("parse keeps well-formed ids only", () => {
   const w = S.parse(JSON.stringify({ format: 1, widgets: [entry, { id: "../x" }, null, { id: "Up/Case" }] }))
   assert.deepEqual(w.map((e) => e.id), ["a/clock"])
   assert.throws(() => S.parse("{}"))
+})
+
+test("parse bounds a big catalog before the store filters and sorts it", () => {
+  const many = Array.from({ length: S.MAX_WIDGETS + 500 }, (_, i) => ({ id: "s/w" + i, name: "w" + i }))
+  const w = S.parse(JSON.stringify({ widgets: [{ id: "a/" + "x".repeat(100) }, ...many] }))
+  assert.equal(w.length, S.MAX_WIDGETS)
+  assert.equal(w[0].id, "s/w0")
+  const [e] = S.parse(JSON.stringify({ widgets: [{ ...entry, description: "d".repeat(100000), author: ["a"], name: { big: 1 }, added: "2026-11-20" + "x".repeat(50), category: "c".repeat(100000) }] }))
+  assert.equal(e.description.length, S.MAX_TEXT.description)
+  assert.equal(e.added, "2026-11-20")
+  assert.equal(e.author, "")
+  assert.equal(e.name, "")
+  assert.deepEqual(e.commands, entry.commands)
+  assert.deepEqual(S.filter([e], "", "other").map((x) => x.id), ["a/clock"])
 })
 
 test("versions compare by number", () => {

@@ -9,12 +9,30 @@
 // launcher's Catalog.CATEGORIES).
 var CATEGORIES = ["news", "dev", "productivity", "time", "world", "sport", "finance", "media", "games", "pets", "fun", "home", "system"]
 
+// What a catalog may hold, so a big one can't hold up the shell when the store
+// filters and sorts it: the first MAX_WIDGETS well-formed entries (the store has
+// a few hundred), and the text the store searches and sorts cut to
+// MAX_TEXT's lengths; one that isn't text is empty.
+var MAX_WIDGETS = 2000
+var MAX_ID = 81
+var MAX_TEXT = { name: 64, author: 64, description: 500, category: 64, added: 10 }
+
 function parse(text) {
   var value = JSON.parse(text)
   if (!value || !Array.isArray(value.widgets)) throw new Error("not a store index")
-  return value.widgets.filter(function (w) {
-    return w && typeof w.id === "string" && /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/.test(w.id)
-  })
+  var out = []
+  for (var i = 0; i < value.widgets.length && out.length < MAX_WIDGETS; i++) {
+    var w = value.widgets[i]
+    if (!w || typeof w !== "object" || typeof w.id !== "string" || w.id.length > MAX_ID) continue
+    if (!/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/.test(w.id)) continue
+    var e = Object.assign({}, w)
+    for (var k in MAX_TEXT) {
+      if (!(k in e)) continue
+      e[k] = typeof e[k] === "string" ? e[k].slice(0, MAX_TEXT[k]) : ""
+    }
+    out.push(e)
+  }
+  return out
 }
 
 // A SHA-256 as the index writes it: an entry without one can't be checked, so
@@ -172,7 +190,7 @@ var RANKING_NAMES = { "claude-sonnet": "Claude", "grok-4.7": "Grok" }
 // (Claude first, then by id). The rest go unrated. At most
 // MAX_RATED * (MAX_RATING_KEYS + MAX_RANKINGS) steps, and a sort of MAX_RATED
 // per model.
-var MAX_RATED = 2000
+var MAX_RATED = MAX_WIDGETS
 var MAX_RATING_KEYS = 16
 var MAX_RANKINGS = 8
 

@@ -418,10 +418,13 @@ Item {
   // The URL goes to curl on stdin, as http()'s do; files a week old are pruned.
   // curl runs in the background so that a widget that's gone, stopping this
   // script, stops it too: a plain child would go on without it.
+  // The answers can be a signed-in user's, so the cache is readable only by
+  // its owner: a 0700 folder (one an older version made too) of 0600 files.
   readonly property string fetchScript: [
     'f=$1',
+    'umask 077',
+    'mkdir -p "${f%/*}" && chmod 700 "${f%/*}" || exit 1',
     'if [[ -f $f && -n $(find "$f" -mmin -1440) ]]; then echo "$f"; exit; fi',
-    'mkdir -p "${f%/*}"',
     'curl -q -sSfLg --proto =http,https --proto-redir =http,https --max-time 30 --max-filesize "$2" -o "$f.$$" -K - <&0 &',
     'c=$!',
     'trap \'kill $c 2>/dev/null; rm -f "$f.$$"; exit 1\' TERM',
