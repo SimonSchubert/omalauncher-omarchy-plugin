@@ -15,6 +15,9 @@
 #   omarchy-widgets share <file>          the widget as a link, and a QR code to scan
 #   omarchy-widgets import <link>         add a widget someone shared
 #
+# share --upload puts a widget too big for one QR code on dpaste.com, public,
+# for 7 days, and makes a short link to it, as the launcher does.
+#
 # install, packages and publish show what they will do and ask first; --yes
 # skips that. --sha256=<hex> makes install refuse unless the store still lists
 # that file: the app passes the one it showed, so --yes installs only what was
@@ -58,6 +61,7 @@ check_packages() {
 
 yes=0
 terminal=0
+upload=0
 png=
 approved=
 has_approved=0
@@ -66,6 +70,7 @@ for a in "$@"; do
   case $a in
     --yes | -y) yes=1 ;;
     --terminal) terminal=1 ;;
+    --upload) upload=1 ;;
     --png=*) png=${a#--png=} ;;
     --sha256=*) approved=${a#--sha256=}; has_approved=1 ;;
     *) args+=("$a") ;;
@@ -348,7 +353,8 @@ EOF
 # server. One QR code holds 2953 bytes (version 40, error correction L).
 SHARE_LINK=https://simonschubert.github.io/omarchy-widgets/w#
 SHARE_MAX=2953
-SHARE_MAX_BYTES=262144
+SHARE_MAX_BYTES=1572864
+SHARE_DAYS=7
 PASTE=${OMARCHY_WIDGETS_PASTE:-https://dpaste.com}
 
 share_encode() {
@@ -395,26 +401,62 @@ share_fetch() {
   rm -f "$tmp"
 }
 
+# Puts a file on dpaste.com, public, for SHARE_DAYS, as the launcher does for a
+# widget too big for one code, and prints its id. Only when asked to (--upload).
+share_upload() {
+  need curl
+  local out code=0 status url
+  # The answer, then its status on a line of its own. The file goes in as a file, never as an argument.
+  out=$(curl -q -sS --proto =http,https --max-time 60 --max-filesize 4096 \
+    -A "omarchy-widgets (+https://github.com/SimonSchubert/omalauncher-omarchy-plugin)" \
+    --data-urlencode "content@$1" --data "expiry_days=$SHARE_DAYS" \
+    -w '\n%{http_code}' "$PASTE/api/v2/" 2>/dev/null) || code=$?
+  ((code == 0)) || die "can't reach dpaste.com"
+  status=${out##*$'\n'}
+  [[ $status == 201 ]] || die "dpaste.com said $status"
+  # It answers with the new paste's URL: https://dpaste.com/<id>
+  url=$(tr -d '[:space:]' <<<"${out%$'\n'*}")
+  [[ ${url##*/} =~ ^[A-Za-z0-9]{4,16}$ ]] || die "dpaste.com sent something unexpected"
+  echo "${url##*/}"
+}
+
+# Prints the link, and draws its code into --png, if one code holds it. `-` is
+# a widget on stdin: the app sends what it shares, without its comments.
 cmd_share() {
   (($# == 1)) || usage
-  local file=$1
-  [[ -f $file ]] || die "no such file: $file"
-  need perl
-  (($(wc -c <"$file") <= SHARE_MAX_BYTES)) || die "$(basename "$file") is over $((SHARE_MAX_BYTES / 1024)) KB, more than the launcher takes"
-  local link
-  link=$SHARE_LINK$(share_encode "$file") || die "couldn't encode $file"
-  if ((${#link} > SHARE_MAX)); then
-    die "$(basename "$file") is too big for one QR code (${#link} of $SHARE_MAX characters); publish it to the store instead"
+  local file=$1 name
+  if [[ $file == - ]]; then
+    name="the widget"
+    file=$(mktemp -p "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}" omarchy-widgets.XXXXXX)
+    # shellcheck disable=SC2064
+    trap "rm -f '$file'" EXIT
+    cat >"$file"
+  else
+    name=$(basename "$file")
+    [[ -f $file ]] || die "no such file: $file"
   fi
-  if [[ -n $png ]]; then
+  (($(wc -c <"$file") <= SHARE_MAX_BYTES)) || die "$name is over $((SHARE_MAX_BYTES / 1024)) KB, more than a launcher takes"
+  local link id
+  if ((upload)); then
+    id=$(share_upload "$file") || exit 1
+    link=${SHARE_LINK}dpaste.$id
+  else
+    need perl
+    link=$SHARE_LINK$(share_encode "$file") || die "couldn't encode $name"
+  fi
+  local fits=1
+  ((${#link} <= SHARE_MAX)) || fits=0
+  if [[ -n $png ]] && ((fits)); then
     need qrencode
     # Through stdin: an argument shows the whole widget to every local user.
     # The code holds the whole widget too: readable only by you.
     (umask 077 && rm -f "$png" && printf '%s' "$link" | qrencode -t PNG -l L -s 8 -m 2 -o "$png") || die "qrencode failed"
   fi
   echo "$link"
+  if ((!fits)); then
+    echo "$me: $name is too big for one QR code. With --upload it goes on dpaste.com, public, for $SHARE_DAYS days, and the code links to it." >&2
   # In a terminal, the code itself, to scan off the screen.
-  if [[ -z $png && -t 1 ]] && command -v qrencode >/dev/null 2>&1; then
+  elif [[ -z $png && -t 1 ]] && command -v qrencode >/dev/null 2>&1; then
     echo
     printf '%s' "$link" | qrencode -t ANSIUTF8 -l L -m 2
   fi

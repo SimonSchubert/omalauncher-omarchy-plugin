@@ -85,8 +85,9 @@ agent** opens Omarchy's default agent, as the phone's Share does. It forks the
 store, adds the widget as `widgets/<you>/<name>/widget.owl`, shows you the file
 before pushing and opens the pull request; the review check there lists what
 the widget runs, and a maintainer merges it. To publish an update, raise
-`meta`'s version and publish again. **Check for secrets** first has the agent
-list anything personal in the widget (keys, tokens, places), changing nothing.
+`meta`'s version and publish again. **Check for secrets**, with the file shown,
+first has the agent list anything personal in the widget (keys, tokens,
+places), changing nothing.
 
 The store's rules: `meta` with a description, a version and a license; every
 package in `requires`; nothing personal. Without Omarchy, `omarchy-widgets
@@ -101,8 +102,15 @@ adds it once you say so. Nothing is uploaded: the widget is in the link after
 the `#`, which browsers never send. Without the launcher, the link opens a page
 that shows the widget's source.
 
+**Show the whole file** shows the widget's source, comments too. As on the
+phone, the code and the link leave out its comments and where it sat on your
+board.
+
 One code holds about 2.9 KB of compressed widget, which most widgets under
-6 KB fit. A bigger one says so; publish it to the store instead.
+6 KB fit. For a bigger one, **Get QR code** uploads it to dpaste.com, public,
+for 7 days, and the code links to it; **Copy link** still has the whole widget
+in it, up to 100 KB of link. In a terminal that is `omarchy-widgets share
+--upload <file>`, which shares the file as it is, comments included.
 
 Someone shared a link with you? `omarchy-widgets import '<link>'` shows the
 whole file and adds it as `shared-<name>.owl` if you agree. That includes the

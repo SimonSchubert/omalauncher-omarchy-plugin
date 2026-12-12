@@ -178,19 +178,48 @@ check "and the file is the same" 0 "" cmp "$t/hi.owl" "$t/widgets/shared-hi-ther
 check "the launcher's own link imports" 0 "added" "$bin" import --yes "owl1.K89MSU8tUVDKyFRSqOZSUAhJrShRqFYoAVJWENFarlouAA"
 check "a damaged link is refused" 1 "damaged\|not a widget" "$bin" import --yes "owl1.AAAAbroken"
 head -c 4000 /dev/urandom | base64 >"$t/big.owl"
-check "a widget too big for one code says so" 1 "too big for one QR code" "$bin" share "$t/big.owl"
-head -c 300000 /dev/zero | tr '\0' a >"$t/huge.owl"
-check "one over the launcher's 256 KB is refused" 1 "over 256 KB" "$bin" share "$t/huge.owl"
+check "a widget too big for one code says so" 0 "too big for one QR code" "$bin" share "$t/big.owl"
+check "and still gives its link" 0 "#owl1\." "$bin" share "$t/big.owl"
+"$bin" share --png="$t/big.png" "$t/big.owl" >/dev/null 2>&1
+check "without a code" 1 "" test -e "$t/big.png"
+check "share - takes a widget on stdin" 0 "^$link$" sh -c "'$bin' share - <'$t/hi.owl'"
+head -c 1600000 /dev/zero | tr '\0' a >"$t/huge.owl"
+check "one over the launcher's 1.5 MB is refused" 1 "over 1536 KB" "$bin" share "$t/huge.owl"
 bomb=$(head -c 5000000 /dev/zero | perl -MIO::Compress::RawDeflate=rawdeflate -MMIME::Base64=encode_base64url -e 'local $/; my $in = <STDIN>; rawdeflate(\$in => \my $out); print "owl1.", encode_base64url($out)')
-check "a link that unpacks huge is refused" 1 "over 256 KB" "$bin" import --yes "$bomb"
+check "a link that unpacks huge is refused" 1 "over 1536 KB" "$bin" import --yes "$bomb"
 # Too big for one code: the launcher's link holds a dpaste id instead.
 cp "$t/hi.owl" "$t/store/AbCd1234.txt"
 export OMARCHY_WIDGETS_PASTE=http://127.0.0.1:$port
 check "a dpaste link imports" 0 "added" "$bin" import --yes "https://simonschubert.github.io/omarchy-widgets/w#dpaste.AbCd1234"
 check "and the file is the pasted one" 0 "" cmp "$t/hi.owl" "$t/widgets/shared-hi-there.owl"
 check "an expired paste says so" 1 "expired" "$bin" import --yes "https://simonschubert.github.io/omarchy-widgets/w#dpaste.Gone1234"
-head -c 300000 /dev/zero | tr '\0' a >"$t/store/Huge1234.txt"
-check "a paste over 256 KB is refused" 1 "over 256 KB" "$bin" import --yes "w#dpaste.Huge1234"
+head -c 1600000 /dev/zero | tr '\0' a >"$t/store/Huge1234.txt"
+check "a paste over 1.5 MB is refused" 1 "over 1536 KB" "$bin" import --yes "w#dpaste.Huge1234"
+# share --upload, to a stand-in for dpaste.com that keeps what it was sent.
+cat >"$t/paste.py" <<'EOF'
+import http.server, sys, urllib.parse
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        f = urllib.parse.parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode(), keep_blank_values=True)
+        open(sys.argv[2] + "/pasted", "w", newline="").write(f["content"][0])
+        open(sys.argv[2] + "/days", "w").write(f["expiry_days"][0] + " " + self.path)
+        ok = "refuse me" not in f["content"][0]
+        self.send_response(201 if ok else 429); self.end_headers()
+        self.wfile.write(b"https://dpaste.com/NewOne123\n")
+    def log_message(self, *a): pass
+http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+EOF
+python3 "$t/paste.py" "$((port + 1))" "$t" &
+paste=$!
+trap 'kill $server $paste 2>/dev/null; rm -rf "$t"' EXIT
+for _ in $(seq 50); do (: >"/dev/tcp/127.0.0.1/$((port + 1))") 2>/dev/null && break; sleep 0.1; done
+up=(env OMARCHY_WIDGETS_PASTE="http://127.0.0.1:$((port + 1))" "$bin" share --upload)
+check "share --upload gives a short link" 0 "^https://simonschubert.github.io/omarchy-widgets/w#dpaste\.NewOne123$" "${up[@]}" "$t/big.owl"
+check "to the whole file" 0 "" cmp "$t/big.owl" "$t/pasted"
+check "for 7 days" 0 "^7 /api/v2/$" cat "$t/days"
+echo "refuse me" >"$t/refused.owl"
+check "an upload that's refused says so" 1 "dpaste.com said 429" "${up[@]}" "$t/refused.owl"
+check "and one that can't be made" 1 "can't reach dpaste.com" env OMARCHY_WIDGETS_PASTE=http://127.0.0.1:1 "$bin" share --upload "$t/big.owl"
 if command -v qrencode >/dev/null; then
   check "share --png draws the code" 0 "" "$bin" share --png="$t/qr.png" "$t/hi.owl"
   check "a PNG" 0 "PNG" file "$t/qr.png"

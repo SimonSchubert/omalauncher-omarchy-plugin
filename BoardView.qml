@@ -6,6 +6,7 @@ import Quickshell.Io
 import "owl" as Owl
 import "owl/Owl.js" as OwlJs
 import "BoardLayout.js" as Layout
+import "Share.js" as Share
 
 // Your widgets, live, on the Android launcher's grid: a 69 dp cell and a 6 dp
 // gap, so a 3x2 tile has the proportions it has on the phone, in twelve
@@ -270,40 +271,72 @@ Item {
   function publish() { if (!root.selectedStoreId) root.withAgent("publish") }
 
   // Sharing: the selected widget as a link and a QR code to scan with the
-  // phone's camera, which opens it in the launcher (see `omarchy-widgets share`).
-  property var sharing: null   // { name, link, png, error }
+  // phone's camera, which opens it in the launcher (see `omarchy-widgets share`),
+  // as the launcher shares one (its ShareWidgetScreen.kt).
+  // { id, name, text, link, png, error, uploading, pasted, uploadError }:
+  // text is the file as it is shared, "" until it's read; png is the code, ""
+  // for a widget too big for one until it's uploaded (pasted).
+  property var sharing: null
   property int shareCount: 0
   // The folder of the code on screen, this board's own: every share gets a new
   // one (mktemp), so two boards (the panel and the window) never show or
   // remove each other's codes.
   property string shareFolder: ""
 
+  // The share `n`, if it's still the one on screen.
+  function shareIs(n) { return !!root.sharing && root.sharing.id === n }
+  function updateShare(changes) { root.sharing = Object.assign({}, root.sharing, changes) }
+
   function share() {
     if (!root.selectedPath) return
-    var name = root.title(root.selected)
     var n = ++root.shareCount
     root.dropShareCode()
-    root.sharing = { name: name, link: "", png: "", error: "" }
-    // The folder is printed first, then the link. Codes a version before 1.3.11
-    // left in the state folder go.
-    root.app.run(["bash", "-c", "umask 077; mkdir -p \"$1\" && chmod 700 \"$1\" && rm -f \"$4\"/share-*.png && d=$(mktemp -d \"$1/share.XXXXXXXX\") && echo \"$d\" && exec \"$2\" share --png=\"$d/code.png\" \"$3\"", "share",
-                  root.app.shareDir, root.app.bin, root.selectedPath, root.app.stateDir], function(code, out, err) {
+    root.sharing = { id: n, name: root.title(root.selected), text: "", link: "", png: "", error: "", uploading: false, pasted: false, uploadError: "" }
+    var file = root.selected
+    // One byte more than a launcher takes tells a file that is too big.
+    root.app.run(["head", "-c", String(Share.MAX_BYTES + 1), "--", root.selectedPath], function(code, out) {
+      if (!root.shareIs(n)) return
+      if (code !== 0) return root.updateShare({ error: "Can't read " + file })
+      var text = Share.prepare(OwlJs, out)
+      if (Share.bytes(text) > Share.MAX_BYTES)
+        return root.updateShare({ text: text, error: file + " is over " + Share.MAX_BYTES / 1024 + " KB, more than a launcher takes" })
+      root.updateShare({ text: text })
+      root.makeShareCode(n, text)
+    })
+  }
+
+  // The folder is printed first, then the link. Codes a version before 1.3.11
+  // left in the state folder go.
+  function makeShareCode(n, text) {
+    root.app.run(["bash", "-c", "umask 077; mkdir -p \"$1\" && chmod 700 \"$1\" && rm -f \"$3\"/share-*.png && d=$(mktemp -d \"$1/share.XXXXXXXX\") && echo \"$d\" && exec \"$2\" share --png=\"$d/code.png\" -", "share",
+                  root.app.shareDir, root.app.bin, root.app.stateDir], function(code, out, err) {
       var cut = out.indexOf("\n")
       var folder = cut > 0 ? out.slice(0, cut) : ""
       if (folder.indexOf(root.app.shareDir + "/share.") !== 0) folder = ""
-      if (!root.sharing || root.shareCount !== n) {
-        // Closed, or shared again, before this code was made.
-        root.removeShareFolder(folder)
-        return
-      }
+      // Closed, or shared again, before this code was made.
+      if (!root.shareIs(n)) return root.removeShareFolder(folder)
       if (code !== 0 || !folder) {
         root.removeShareFolder(folder)
-        root.sharing = { name: name, link: "", png: "", error: root.app.errorText(err) || "Could not make a QR code" }
-        return
+        return root.updateShare({ error: root.app.errorText(err) || "Could not make a QR code" })
       }
       root.shareFolder = folder
-      root.sharing = { name: name, link: out.slice(cut + 1).trim(), png: "file://" + folder + "/code.png", error: "" }
-    })
+      var link = out.slice(cut + 1).trim()
+      root.updateShare({ link: link, png: Share.fits(link) ? "file://" + folder + "/code.png" : "" })
+    }, Share.minify(OwlJs, text))
+  }
+
+  // A widget too big for one code, once you ask: on dpaste.com, and the code
+  // holds the link to it.
+  function uploadShare() {
+    if (!root.sharing || root.sharing.uploading || !root.shareFolder) return
+    var n = root.sharing.id
+    var png = root.shareFolder + "/code.png"
+    root.updateShare({ uploading: true, uploadError: "" })
+    root.app.run([root.app.bin, "share", "--upload", "--png=" + png, "-"], function(code, out, err) {
+      if (!root.shareIs(n)) return
+      if (code !== 0) root.updateShare({ uploading: false, uploadError: root.app.errorText(err) || "Something went wrong" })
+      else root.updateShare({ uploading: false, pasted: true, png: "file://" + png })
+    }, Share.minify(OwlJs, root.sharing.text))
   }
 
   function removeShareFolder(folder) { if (folder) root.app.run(["rm", "-rf", "--", folder]) }
@@ -312,7 +345,12 @@ Item {
     root.removeShareFolder(root.shareFolder)
     root.shareFolder = ""
   }
-  onSharingChanged: if (!root.sharing) root.dropShareCode()
+  onSharingChanged: {
+    if (root.sharing) return
+    root.dropShareCode()
+    // The source on the sheet takes the keys when it's clicked.
+    root.app.keyTarget.forceActiveFocus()
+  }
   Component.onDestruction: if (root.shareFolder) Quickshell.execDetached(["rm", "-rf", "--", root.shareFolder])
 
   function uninstall() {
@@ -338,7 +376,7 @@ Item {
 
   // Keys while arranging; true when used.
   function key(event) {
-    if (!root.editing) return false
+    if (!root.editing || root.sharing) return false
     var shift = event.modifiers & Qt.ShiftModifier
     if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { root.finishEditing(); return true }
     if (event.key === Qt.Key_Tab) {
@@ -766,6 +804,11 @@ Item {
       root.app.run(["wl-copy", "--sensitive"], null, root.sharing.link)
       root.app.say("Copied the link to " + root.sharing.name)
     }
+    onCopyCode: {
+      root.app.run(["bash", "-c", "exec wl-copy --sensitive --type image/png <\"$1\"", "copy", root.shareFolder + "/code.png"])
+      root.app.say("Copied the QR code of " + root.sharing.name)
+    }
+    onUpload: root.uploadShare()
     onCheckSecrets: { root.sharing = null; root.check() }
     onPublish: { root.sharing = null; root.publish() }
   }

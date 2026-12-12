@@ -1076,8 +1076,8 @@ var ACTIONS = {
   media: [1, 2], androidApp: [1, 1], copy: [1, 1], notify: [1, 2], volume: [1, 2],
   notification: [1, 3], screen: [0, 0], close: [0, 0], torch: [1, 1], dnd: [1, 1], share: [1, 1], haptic: [0, 1], sound: [1, 1],
   open: [1, 1], ask: [1, 2], appAction: [2, 2], workApps: [1, 1], shortcuts: [1, 1], send: [2, 2],
-  pressKey: [1, 1], typeText: [1, 1], latch: [1, 2], settings: [1, 1], pickImages: [0, 0], speech: [1, 1],
-  web: [1, 1], location: [1, 1], airpods: [1, 2], calendar: [1, 2]
+  pressKey: [1, 1], typeText: [1, 1], latch: [1, 2], settings: [1, 1], pickImages: [0, 0], pickImage: [0, 0], speech: [1, 1],
+  web: [1, 1], location: [1, 1], airpods: [1, 2], calendar: [1, 2], calls: [1, 2], paste: [0, 0], sms: [1, 3]
 }
 
 function Args(args, host) {
@@ -1334,6 +1334,8 @@ function gradient(radial, a, coords) {
 // A pattern as the jar's java.util.regex reads it, where JavaScript's differs: flags written at its start, (?i),
 // (?s), (?m) or several, (?iu), which JavaScript takes beside the pattern. u (Unicode case) and d and U have
 // nothing to switch here. `all` is the same pattern for matchAll, which goes on from match to match.
+// Java matches code points and knows \p{L}; JavaScript only with its u flag, so an emoji is one match, not two
+// halves. u is stricter about escapes than Java (\- or \' outside a class), so a pattern it refuses goes without.
 var regexCache = {}
 function regex(p, all) {
   var key = (all ? "g" : "-") + p
@@ -1344,7 +1346,9 @@ function regex(p, all) {
     source = p.slice(m[0].length)
     ;["i", "m", "s"].forEach(function(f) { if (m[1].indexOf(f) >= 0) flags += f })
   }
-  return regexCache[key] = new RegExp(source, flags)
+  var re
+  try { re = new RegExp(source, flags + "u") } catch (e) { re = new RegExp(source, flags) }
+  return regexCache[key] = re
 }
 
 function groups(m) {
@@ -2334,7 +2338,7 @@ var BUILTINS = {
     var m
     while (out.length < 1000 && (m = re.exec(s)) !== null) {
       out.push(groups(m))
-      if (m[0] === "") re.lastIndex++
+      if (m[0] === "") re.lastIndex += re.unicode && s.codePointAt(re.lastIndex) > 0xFFFF ? 2 : 1
     }
     return out
   }),
@@ -3688,7 +3692,7 @@ Scene3d.prototype = {
 
 // ---------------------------------------------------------------- compiler
 
-var LEVEL = 27
+var LEVEL = 31
 var MAX_NODES = 500
 var MAX_SCREEN_NODES = 1000
 var MAX_ASSET_BYTES = 2097152
@@ -3721,7 +3725,7 @@ var KINDS = {
   // owl 18: a live page from the web, another surface in the tile beside it.
   Browser: [["url", "js", "zoom"], "none"],
   Slider: [["value", "min", "max", "step", "color", "track", "live"], "none"],
-  Input: [["text", "placeholder", "color", "fontSize", "clear", "focus", "underline", "password", "lines"], "none"],
+  Input: [["text", "placeholder", "color", "fontSize", "font", "clear", "focus", "underline", "password", "lines"], "none"],
   // owl 10: a menu over everything else, next to the node that holds it.
   Popup: [["position", "gap", "align"], "ui"]
 }
@@ -3740,7 +3744,9 @@ var ENUMS = {
   cap: ["round", "butt", "square"],
   position: ["above", "below"],
   // The one direction onDrag follows (owl 13); without it, any.
-  drag: ["horizontal", "vertical"]
+  drag: ["horizontal", "vertical"],
+  // The screen's own rounded corners (owl 31), square here.
+  radius: ["screen"]
 }
 
 var DRAW = {
@@ -3880,6 +3886,24 @@ SINCE["volume(\"request\")"] = 25
 SINCE["appAction(\"voice\")"] = 26
 // owl 27: a file that shows a right-to-left language's strings { } set is laid out right to left.
 var RTL_LEVEL = 27
+// owl 29: an Input in a font of its own; the phone's calls and contacts, its text messages, and the clipboard's
+// text on a tap. The desktop has none of them: the sources stay empty and the actions do nothing.
+;["Input.font", "android.calls", "calls", "paste", "android.sms", "sms"].forEach(function(k) { SINCE[k] = 29 })
+// owl 30: launcher("lock") locks the screen on the phone; the desktop does nothing with it.
+SINCE["launcher(\"lock\")"] = 30
+// owl 31: a node's outline following the screen's rounded corners, and their radius; photos picked on the phone
+// put into a state. A desktop's screen is square, and there are no phone photos to pick.
+var RADIUS_SCREEN = "radius: screen"
+var PICK_INTO_STATE = "x = pickImages()"
+;["screenRadius", RADIUS_SCREEN, "pickImage", PICK_INTO_STATE].forEach(function(k) { SINCE[k] = 31 })
+// The handlers where reading the clipboard, placing a call, sending a text or deleting calls can come from.
+var PASTE_HANDLERS = ["onTap", "onLongPress"]
+var CALL_HANDLERS = ["onTap", "onLongPress"]
+var SMS_HANDLERS = ["onTap", "onLongPress", "onSubmit"]
+var DELETE_HANDLERS = ["onTap", "onLongPress", "onDragEnd"]
+var CALLS_COMMAND = "read the phone's calls and contacts, once you allow it"
+var SMS_COMMAND = "read your text messages, once you allow it"
+var SMS_SEND_COMMAND = "send text messages when you tap"
 // The languages written right to left, by the codes strings { } and lang() use.
 var RTL_LANGUAGES = ["ar", "fa", "he", "ur", "ps", "sd", "ug", "yi", "dv", "ckb"]
 // What a frame's dt is at most, as on the launcher: after a pause nothing jumps.
@@ -3915,10 +3939,10 @@ var HANDLER_KINDS = { onChange: ["Slider", "Input"], onSubmit: ["Input"], onDism
   onNavigate: ["Browser"], onTitle: ["Browser"], onProgress: ["Browser"] }
 var TRIGGER_PARAMS = { on: ["value", "old"] }
 var ANDROID = ["battery", "device", "media", "notifications", "volume", "system", "network", "power", "sim", "alarm", "modes",
-  "apps", "agents", "recent", "drawer", "modifiers", "speech", "location", "airpods", "calendar", "motion", "strip"]
+  "apps", "agents", "recent", "drawer", "modifiers", "speech", "location", "airpods", "calendar", "motion", "strip", "calls", "sms"]
 // The android sources a widget asks Android's permission for, each with x("request") from a tap: never a press,
 // before the finger lifts, or a trigger, so a widget can't ask on its own.
-var ASKS = ["location", "calendar", "airpods", "volume"]
+var ASKS = ["location", "calendar", "airpods", "volume", "calls", "sms"]
 // What the store's review lists for a widget that reads or changes AirPods, from the source or airpods(...).
 var AIRPODS_COMMAND = "read and change the AirPods connected to the phone over Bluetooth, once you allow it"
 // AirPods' listening modes, as android.airpods' `mode` and `modes` name them.
@@ -3976,6 +4000,20 @@ var ACTION_WORDS = {
   calendar: words(["request", "open"], "calendar takes request or open; the events are in source x = android.calendar", false, {
     request: [1, 1, "calendar(\"request\")"],
     open: [1, 2, "calendar(\"open\"), or calendar(\"open\", event)"]
+  }),
+  sms: words(["request", "send", "open"], "sms takes request, send or open; the texts are in source x = android.sms", false, {
+    request: [1, 1, "sms(\"request\")"],
+    send: [3, 3, "sms(\"send\", number, text), or sms(\"send\", thread, text)"],
+    open: [2, 2, "sms(\"open\", number), or sms(\"open\", thread)"]
+  }),
+  calls: words(["request", "call", "open", "contact", "delete", "undo"],
+    "calls takes request, call, open, contact, delete or undo; the calls and contacts are in source x = android.calls", false, {
+    request: [1, 1, "calls(\"request\")"],
+    call: [2, 2, "calls(\"call\", number), or calls(\"call\", entry)"],
+    open: [2, 2, "calls(\"open\", entry)"],
+    contact: [2, 2, "calls(\"contact\", entry), or calls(\"contact\", number)"],
+    delete: [2, 2, "calls(\"delete\", entry)"],
+    undo: [1, 1, "calls(\"undo\")"]
   }),
   // owl 18: where a Browser goes, or how it loads where it is.
   web: words(["back", "forward", "reload", "stop"], "web takes back, forward, reload, stop"),
@@ -4055,7 +4093,7 @@ function javaSetOrder(names) {
     .sort(function(a, b) { return a[0] - b[0] || a[1] - b[1] }).map(function(x) { return x[2] })
 }
 var TILE = ["cols", "rows", "tileWidth", "tileHeight", "screenWidth", "screenHeight", "screenInset", "screenTop", "screenLeft", "screenRight",
-  "corners", "gapsIn", "gapsOut", "borderWidth", "tileOpacity", "tileFrost"]
+  "screenRadius", "corners", "gapsIn", "gapsOut", "borderWidth", "tileOpacity", "tileFrost"]
 var WIDGET_PROPS = ["size", "minSize", "page", "order", "padding", "background", "lock", "fps"]
 // A face has no tile's size; it says where it goes and whether the status bar stays over it.
 var FACE_PROPS = ["page", "order", "padding", "background", "statusBar", "edge", "lock", "fps"]
@@ -4630,6 +4668,8 @@ Compiler.prototype = {
       if (e.name === "speech") this.commands.push("listen through the microphone after a tap, and read what you say")
       if (e.name === "location") this.commands.push("read the phone's approximate location, once you allow it")
       if (e.name === "calendar") this.commands.push("read events in the phone's calendars, once you allow it")
+      if (e.name === "calls") this.commands.push(CALLS_COMMAND)
+      if (e.name === "sms") this.commands.push(SMS_COMMAND)
       if (e.name === "airpods") this.commands.push(AIRPODS_COMMAND)
       if (e.name === "motion") this.commands.push("read how the phone is tilted while it shows")
       src.kind = "android." + e.name
@@ -5116,7 +5156,11 @@ Compiler.prototype = {
     return null
   },
 
-  prop: function(p, scope) { return this.enumOrNull(p.name, p.value, scope) || this.ex(p.value, scope) },
+  prop: function(p, scope) {
+    var word = this.enumOrNull(p.name, p.value, scope)
+    if (word && p.name === "radius") this.since(RADIUS_SCREEN, p.pos)
+    return word || this.ex(p.value, scope)
+  },
 
   handler: function(h, scope, paramsIn) {
     var self = this
@@ -5207,12 +5251,31 @@ Compiler.prototype = {
         this.commands.push("read an app's shortcuts (the actions its long-press menu offers)")
         return function(env) { env.host.shortcutsInto(show(run(key, env)), slot) }
       }
+      if (call && call.name === "paste") {
+        if (call.args.length || call.named.length) this.fail("paste takes no values: x = paste()", call.pos)
+        this.since("paste", call.pos)
+        if (PASTE_HANDLERS.indexOf(this.handlerName) < 0)
+          this.fail("paste() reads the clipboard, so it works only in onTap or onLongPress, where you ask for it", call.pos)
+        this.commands.push("read the clipboard when you tap or long-press")
+        return function(env) { env.host.pasteInto(slot) }
+      }
+      if (call && (call.name === "pickImage" || call.name === "pickImages")) {
+        var many = call.name === "pickImages"
+        if (call.args.length || call.named.length) this.fail(call.name + " takes no values: " + st.name + " = " + call.name + "()", call.pos)
+        this.since(many ? PICK_INTO_STATE : "pickImage", call.pos)
+        if (this.handlerName !== "onTap")
+          this.fail(call.name + "() opens Android's photo picker over the widget, so it works only in onTap", call.pos)
+        this.commands.push("show photos you pick on Android")
+        return function(env) { env.host.pickImagesInto(slot, many) }
+      }
       var v = this.ex(st.value, scope)
       return function(env) { env.host.write(slot, run(v, env)) }
     }
     var c = st.call
     if (c.name === "post") return this.post(c, scope, null)
     if (c.name === "send") return this.send(c, scope)
+    if (c.name === "paste") this.fail("paste() puts the clipboard's text into a state: pasted = paste()", c.pos)
+    if (c.name === "pickImage") this.fail("pickImage() puts the photo picked into a state, once it's picked: photo = pickImage()", c.pos)
     if (c.name === "shortcuts")
       this.fail("shortcuts(...) puts an app's shortcuts into a state, when they've loaded: menuShortcuts = shortcuts(a.key)", c.pos)
     var arity = ACTIONS[c.name]
@@ -5226,9 +5289,9 @@ Compiler.prototype = {
       if (first !== null && w.words.indexOf(first) < 0 && !(w.numbers && javaDouble(first) !== null)) this.fail(w.message, c.pos)
       var form = first !== null && w.forms.hasOwnProperty(first) ? w.forms[first] : null
       if (form && (c.args.length < form[0] || c.args.length > form[1])) this.fail("it's " + form[2], c.pos)
-      // A word newer than its action, like notification("reply"), needs the level it came with.
-      this.since(c.name + "(\"" + first + "\")", c.pos)
     }
+    // A word newer than its action, like notification("reply") or launcher("lock"), needs the level it came with.
+    if (first !== null) this.since(c.name + "(\"" + first + "\")", c.pos)
     this.since(c.name, c.pos)
     // notification(...) with one value or three is a word from owl 13, even when the word isn't written out.
     if (c.name === "notification" && c.args.length !== 2) this.since("notification(\"action\")", c.pos)
@@ -5264,6 +5327,30 @@ Compiler.prototype = {
     }
     if (c.name === "web" && this.webAt === null) this.webAt = c.pos
     if (c.name === "airpods") this.commands.push(AIRPODS_COMMAND)
+    var trigger = TRIGGERS.indexOf(this.handlerName) >= 0
+    var pressed = this.handlerName === "onPress" || this.handlerName === "onRelease"
+    if (c.name === "calls" && (first === "call" || first === null)) {
+      if (pressed) this.fail("calls(\"call\", …) places a phone call over the widget before the finger lifts: put it in onTap", c.pos)
+      if (trigger) this.fail("calls(\"call\", …) places a phone call, so it works in onTap, not in a trigger", c.pos)
+      if (CALL_HANDLERS.indexOf(this.handlerName) < 0) this.fail("calls(\"call\", …) places a phone call, so it works only in onTap or onLongPress", c.pos)
+      this.commands.push("place phone calls when you tap")
+    }
+    if (c.name === "sms" && (first === "send" || first === null)) {
+      if (pressed) this.fail("sms(\"send\", …) sends a text over the widget before the finger lifts: put it in onTap", c.pos)
+      if (trigger) this.fail("sms(\"send\", …) sends a text as you, so it works in onTap or an Input's onSubmit, not in a trigger", c.pos)
+      if (SMS_HANDLERS.indexOf(this.handlerName) < 0)
+        this.fail("sms(\"send\", …) sends a text as you, so it works only in onTap, onLongPress or an Input's onSubmit", c.pos)
+      this.commands.push(SMS_SEND_COMMAND)
+    }
+    var callsWord = c.name === "calls" ? first : null
+    if (c.name === "calls" && (callsWord === "delete" || callsWord === "undo")) {
+      if (trigger) this.fail("calls(\"" + callsWord + "\") deletes calls, so it works in a handler of a touch like onTap or onDragEnd, not in a trigger", c.pos)
+      if (callsWord === "delete" && pressed) this.fail("calls(\"delete\", …) may ask to change the call log before the finger lifts: put it in onTap or onDragEnd", c.pos)
+      if (DELETE_HANDLERS.indexOf(this.handlerName) < 0 && !(callsWord === "undo" && pressed))
+        this.fail("calls(\"" + callsWord + "\") " + (callsWord === "delete" ? "deletes calls" : "brings deleted calls back")
+          + ", so it works only in a handler of a touch: onTap, onLongPress or onDragEnd", c.pos)
+    }
+    if (c.name === "calls" && (callsWord === "delete" || callsWord === null)) this.commands.push("delete calls from the call log when you swipe or tap")
     if (ASKS.indexOf(c.name) >= 0 && first === "request") {
       var ask = c.name + "(\"request\")"
       // Asking for what nothing reads: what it allows is only in the source.
@@ -5275,6 +5362,8 @@ Compiler.prototype = {
         this.fail(ask + " opens Android's permission dialog over the widget before the finger lifts: put it in onTap", c.pos)
       if (TRIGGERS.indexOf(this.handlerName) >= 0)
         this.fail(ask + " works in onTap, not in a trigger: Android asks only when you tap", c.pos)
+      if (c.name === "calls" && CALL_HANDLERS.indexOf(this.handlerName) < 0)
+        this.fail(ask + " starts keeping your calls, so it works only in onTap or onLongPress", c.pos)
     }
     if (c.name === "latch" && args.length > 1 && args[1].k && typeof args[1].c === "string" && LATCH_HOWS.indexOf(args[1].c) < 0)
       this.fail("latch's second value is " + LATCH_HOWS.join(", "), c.args[1].pos)
@@ -5754,6 +5843,8 @@ Compiler.prototype = {
     // str.count(n) is a text that takes values; get(str, key) and the like are the built-ins they are.
     if (e.args.length && this.isTexts(e.args[0], s) && (this.texts.hasOwnProperty(e.name) || !BUILTINS.hasOwnProperty(e.name)))
       return this.textCall(e, s)
+    if (e.name === "paste") this.fail("paste() puts the clipboard's text into a state, in onTap or onLongPress: pasted = paste()", e.pos)
+    if (e.name === "pickImage") this.fail("pickImage() puts the photo picked into a state, in onTap: photo = pickImage()", e.pos)
     if (e.name === "speech")
       this.fail("speech(...) is an action and gives nothing back: tap with onTap: speech(\"toggle\"), and read what's heard from source said = android.speech", e.pos)
     if (ACTIONS.hasOwnProperty(e.name)) this.fail(e.name + "(...) is an action; use it in a handler like onTap", e.pos)
@@ -5850,6 +5941,8 @@ function formatError(src, e) {
 //                     PATCH or DELETE; with a slot, it later calls setState(slot, {code, ok, out})
 //   shortcutsInto(key, slot) an app's shortcuts, later through setState(slot, list);
 //                     without it, the slot gets an empty list
+//   pasteInto(slot)   the clipboard's text, later through setState(slot, text); without it, nothing
+//   pickImagesInto(slot, many) photos picked, later through setState(slot, photo or list); without it, nothing
 //   report(message)   a runtime error, for the widget's error log
 //   changed()         something a render reads has changed
 //
@@ -5941,6 +6034,8 @@ Instance.prototype = {
       post: function(url, body, headers, slot, method, pin) { self.host.post(url, body, headers, slot, method || "POST", pin || null) },
       // A message on a ws(...) source's connection; a host without one drops it.
       send: function(slot, message) { if (self.host.send) self.host.send(slot, message) },
+      pasteInto: function(slot) { if (self.host.pasteInto) self.host.pasteInto(slot) },
+      pickImagesInto: function(slot, many) { if (self.host.pickImagesInto) self.host.pickImagesInto(slot, many) },
       shortcutsInto: function(key, slot) {
         if (self.host.shortcutsInto) self.host.shortcutsInto(key, slot)
         else self.setState(slot, [])
@@ -6403,7 +6498,7 @@ Instance.prototype = {
   },
 
   drawOp: function(n, env, out, count) {
-    if (++count.n > 2000) throw new WidgetError("more than 2000 drawing calls in one frame")
+    if (++count.n > 4000) throw new WidgetError("more than 4000 drawing calls in one frame")
     var args = []
     for (var i = 0; i < n.args.length; i++) args.push(run(n.args[i], env))
     var named = {}

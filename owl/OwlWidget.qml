@@ -229,6 +229,8 @@ Item {
       if (name === "screenTop" || name === "screenLeft" || name === "screenRight") return 0
       // Omarchy's corners are square.
       if (name === "corners") return 0
+      // A desktop's screen has no rounded corners to follow (owl 31).
+      if (name === "screenRadius") return 0
       // The board's gaps and borders, and its tiles' glass (owl 12 and 13).
       if (name === "gapsIn" || name === "gapsOut" || name === "borderWidth" || name === "tileOpacity" || name === "tileFrost")
         return root.host[name]
@@ -237,6 +239,9 @@ Item {
     act: function(name, args) { root.act(name, args) },
     runInto: function(command, slot) { root.runInto(command, slot) },
     post: function(url, body, headers, slot, method, pin) { root.post(url, body, headers, slot, method, pin) },
+    pickImagesInto: function(slot, many) {
+      root.report((many ? "pickImages()" : "pickImage()") + " picks photos on the phone, which this shell does not have")
+    },
     report: function(message) { root.report(message) },
     changed: function() { root.changed() }
   })

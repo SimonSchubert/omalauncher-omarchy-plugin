@@ -868,28 +868,57 @@ Item {
   Component {
     id: imageC
     Item {
-      implicitWidth: img.status === Image.Ready ? img.implicitWidth : 0
+      id: imageBox
+      readonly property Image img: picture.item
+      // An animated GIF or WebP plays while it shows, from owl 31; a file of an older level shows its first
+      // frame. Known by name, since AnimatedImage decodes on the thread that draws.
+      readonly property bool animated: !!root.node && root.node.level >= 31
+        && /^data:image\/(gif|webp)[;,]|^(?!data:)[^?#]*\.(gif|webp)([?#]|$)/i.test(String(root.p.src || ""))
+      implicitWidth: img && img.status === Image.Ready ? img.implicitWidth : 0
       // Taller as it gets wider, at the picture's own aspect, so a full-width
       // image in a Column is not squashed into its file's pixel height.
-      implicitHeight: img.status === Image.Ready && img.implicitWidth > 0
+      implicitHeight: img && img.status === Image.Ready && img.implicitWidth > 0
         ? (width > 0 ? width : img.implicitWidth) * img.implicitHeight / img.implicitWidth : 0
-      Image {
-        id: img
+      readonly property string source: root.widget ? root.widget.localUrl(root.p.src) : ""
+      readonly property int fillMode: root.p.fit === "cover" ? Image.PreserveAspectCrop
+        : root.p.fit === "fill" ? Image.Stretch : Image.PreserveAspectFit
+      // What a screen reader says for it (owl 11).
+      readonly property string label: root.p.label === undefined || root.p.label === null ? "" : String(root.p.label)
+      Loader {
+        id: picture
         anchors.fill: parent
-        source: root.widget ? root.widget.localUrl(root.p.src) : ""
-        asynchronous: true
-        smooth: true
-        mipmap: true
-        fillMode: root.p.fit === "cover" ? Image.PreserveAspectCrop
-          : root.p.fit === "fill" ? Image.Stretch : Image.PreserveAspectFit
-        visible: !root.p.tint
-        // What a screen reader says for it (owl 11).
-        Accessible.role: Accessible.Graphic
-        Accessible.name: root.p.label === undefined || root.p.label === null ? "" : String(root.p.label)
+        sourceComponent: imageBox.animated ? playing : still
+      }
+      Component {
+        id: still
+        Image {
+          source: imageBox.source
+          asynchronous: true
+          smooth: true
+          mipmap: true
+          fillMode: imageBox.fillMode
+          visible: !root.p.tint
+          Accessible.role: Accessible.Graphic
+          Accessible.name: imageBox.label
+        }
+      }
+      Component {
+        id: playing
+        AnimatedImage {
+          source: imageBox.source
+          // Not its own visible, which is false under a tint.
+          paused: !imageBox.visible || !(root.widget && root.widget.active)
+          smooth: true
+          mipmap: true
+          fillMode: imageBox.fillMode
+          visible: !root.p.tint
+          Accessible.role: Accessible.Graphic
+          Accessible.name: imageBox.label
+        }
       }
       MultiEffect {
-        anchors.fill: img
-        source: img
+        anchors.fill: parent
+        source: imageBox.img
         visible: !!root.p.tint
         colorization: 1
         colorizationColor: root.p.tint || "white"
