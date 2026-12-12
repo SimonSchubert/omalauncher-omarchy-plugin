@@ -385,6 +385,8 @@ Item {
 
   Flickable {
     id: board
+    // A widget's screen takes the board's place; see-through, not hidden, so the widgets stay laid out.
+    opacity: root.screenWidget ? 0 : 1
     anchors { top: parent.top; bottom: footer.top; left: parent.left; right: parent.right }
     contentWidth: width
     contentHeight: root.gridHeight + 2 * root.gap
@@ -687,6 +689,7 @@ Item {
   // What the board can do now; while arranging, what the selected widget can.
   Rectangle {
     id: footer
+    opacity: root.screenWidget ? 0 : 1
     anchors.bottom: parent.bottom
     width: parent.width
     height: 44
@@ -747,6 +750,7 @@ Item {
     anchors.fill: parent
     ui: root.ui
     dp: root.dp
+    inset: Math.round(root.gap)
     widget: root.screenWidget
     node: root.screenWidget ? root.rootNode(root.screenWidget.screenTree) : null
   }

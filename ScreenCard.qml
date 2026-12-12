@@ -3,12 +3,14 @@ import "owl" as Owl
 import "owl/Owl.js" as OwlJs
 
 // A widget's screen { }: the phone's full-screen view, as a card of a
-// phone's width over the board.
+// phone's width in place of the board, as far from the edges as its tiles.
 Item {
   id: root
 
   property var ui
   property real dp: 1
+  // From the view's edges to the card, where it has no room for a phone's width.
+  property real inset: 0
   // The OwlWidget whose screen is up, or null.
   property var widget: null
   // Its screen tree's root node, as the board lays a tree out.
@@ -21,21 +23,17 @@ Item {
 
   visible: !!root.widget
 
-  Rectangle {
+  // A click beside the card closes it.
+  MouseArea {
     anchors.fill: parent
-    color: root.ui.alpha(root.ui.bg, 0.7)
-
-    MouseArea {
-      anchors.fill: parent
-      onClicked: if (root.widget) root.widget.closeScreen()
-    }
+    onClicked: if (root.widget) root.widget.closeScreen()
   }
 
   Rectangle {
     id: card
     anchors.centerIn: parent
-    width: Math.min(root.width - 2 * root.ui.space, 412 * root.dp)
-    height: root.height - 2 * root.ui.space
+    width: Math.min(root.width - 2 * root.inset, 412 * root.dp)
+    height: root.height - 2 * root.inset
     color: root.tree && root.tree.background ? OwlJs.hex8(root.tree.background) : root.ui.bg
     border.width: 2
     border.color: root.ui.border
