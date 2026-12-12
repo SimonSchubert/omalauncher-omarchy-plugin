@@ -266,6 +266,9 @@ Item {
     // which does nothing after the first time).
     app.runBin(["starter"], function(ok, out, error) {
       if (!ok) app.say(error || "Could not set up the starter widgets", true)
+      // The first time, this made the folder the records are in; a file in a
+      // folder that isn't there yet can't be watched, so it's read again here.
+      recordsFile.reload()
       board.rescan()
     })
     Qt.callLater(function() { keys.forceActiveFocus() })
