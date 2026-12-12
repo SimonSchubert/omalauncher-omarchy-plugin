@@ -5,7 +5,7 @@
 #
 #   test/desktop/run.sh <omarchy checkout> <widgets folder> [out dir]
 #
-# Env: THEME=tokyo-night, RES=1920x1080, INSTALL=<author/name> (installed from
+# Env: THEME=tokyo-night, RES=1920x1080, UI_LANG=de (the app's language), INSTALL=<author/name> (installed from
 # the live store first), ARRANGE=<file> (arrange.png) with KEYS="Down Left"
 # typed while arranging, SCREEN=<file> (screen.png), STORE=1 (store.png),
 # PAGE=<author/name> (page.png, that widget's store page), SHARE=<file>
@@ -27,7 +27,7 @@ cp -r "$widgets" "$work/widgets"
 
 docker build --platform linux/amd64 -q -t omarchy-widgets-test "$here" >/dev/null
 docker run --rm --platform linux/amd64 --cap-add=SYS_NICE \
-  -e THEME -e RES -e INSTALL -e ARRANGE -e KEYS -e SCREEN -e STORE -e PAGE -e SHARE -e WAIT -e WAIT_STORE \
+  -e THEME -e RES -e UI_LANG -e INSTALL -e ARRANGE -e KEYS -e SCREEN -e STORE -e PAGE -e SHARE -e WAIT -e WAIT_STORE \
   -v "$work:/work:ro" -v "$app:/app:ro" -v "$out:/out" \
   omarchy-widgets-test /app/test/desktop/inside.sh
 echo "screenshots in $out"

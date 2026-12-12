@@ -60,6 +60,11 @@ Item {
   }
   function tilde(path) { return app.home && path.indexOf(app.home) === 0 ? "~" + path.slice(app.home.length) : path }
 
+  // ------------------------------------------------------------ text
+
+  // The app's strings (i18n/<lang>.json); drawn through ui.t().
+  readonly property Strings strings: Strings {}
+
   // ------------------------------------------------------------ theme
 
   // OWL's names for the Omarchy palette, for the widgets and for the app.
@@ -110,6 +115,8 @@ Item {
       readonly property int title: 15
       readonly property int heading: 20
     }
+    // The string `key` in the app's language, args in place of its %1, %2.
+    function t(key, args) { return app.strings.t(key, args) }
     function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
   }
 
@@ -194,15 +201,28 @@ Item {
   readonly property int maxCatalog: 16 << 20
   readonly property int maxPreview: 4 << 20
 
-  // The store's catalog; then(text, error), one of them "".
+  // The store's catalog; then(text, error), one of them "". In the app's
+  // language: a copy whose names and descriptions are translated, or the
+  // English one when the store has none.
   function fetchCatalog(then) {
-    app.run(["curl", "-q", "-fsSLg"].concat(app.curlLimits, ["--max-time", "20", "--max-filesize", String(app.maxCatalog), "--", app.store + "/index.json"]),
+    var lang = app.strings.language
+    if (lang === "en") return app.fetchIndex("index.json", then)
+    app.fetchIndex(lang + "/index.json", function(text, error, missing) {
+      if (missing) app.fetchIndex("index.json", then)
+      else then(text, error)
+    })
+  }
+
+  // One of the store's files; then(text, error, whether the store answered
+  // with an error, as it does for a file it doesn't have).
+  function fetchIndex(file, then) {
+    app.run(["curl", "-q", "-fsSLg"].concat(app.curlLimits, ["--max-time", "20", "--max-filesize", String(app.maxCatalog), "--", app.store + "/" + file]),
       function(code, out, err) {
-        if (code === 0) return then(out, "")
-        then("", code === 63 ? "its catalog is over " + (app.maxCatalog >> 20) + " MB"
-          : code === 28 ? "timed out"
-          : code === 22 ? err.replace(/^.*error: /, "").trim() || "an error"
-          : "offline")
+        if (code === 0) return then(out, "", false)
+        then("", code === 63 ? app.ui.t("store.reasonTooBig", [app.maxCatalog >> 20])
+          : code === 28 ? app.ui.t("store.reasonTimeout")
+          : code === 22 ? err.replace(/^.*error: /, "").trim() || app.ui.t("store.reasonError")
+          : app.ui.t("store.reasonOffline"), code === 22)
       })
   }
 
@@ -265,7 +285,7 @@ Item {
     // A new board gets its starter widgets first (`omarchy-widgets starter`,
     // which does nothing after the first time).
     app.runBin(["starter"], function(ok, out, error) {
-      if (!ok) app.say(error || "Could not set up the starter widgets", true)
+      if (!ok) app.say(error || app.ui.t("app.starterFailed"), true)
       // The first time, this made the folder the records are in; a file in a
       // folder that isn't there yet can't be watched, so it's read again here.
       recordsFile.reload()

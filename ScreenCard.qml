@@ -52,7 +52,7 @@ Item {
         ui: root.ui
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
-        text: "‹ Back"
+        text: root.ui.t("common.back")
         onClicked: if (root.widget) root.widget.closeScreen()
       }
       Label {

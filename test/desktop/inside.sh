@@ -12,6 +12,7 @@ for i in $(seq 50); do ls $XDG_RUNTIME_DIR/wayland-* >/dev/null 2>&1 && break; s
 export WAYLAND_DISPLAY=$(basename $(ls $XDG_RUNTIME_DIR/wayland-* | grep -v lock | head -1))
 
 cp -r /app /tmp/app
+[ -n "$UI_LANG" ] && mkdir -p ~/.config/omarchy && echo "$UI_LANG" > ~/.config/omarchy/language
 export OWL_WIDGETS=$HOME/.config/omarchy-widgets
 mkdir -p $OWL_WIDGETS && cp /work/widgets/*.owl $OWL_WIDGETS/ 2>/dev/null
 # The store install, as the app runs it, before the app starts.

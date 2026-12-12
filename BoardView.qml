@@ -250,7 +250,7 @@ Item {
   // (`omarchy-widgets new`); the board picks the file up as it is saved.
   function create() {
     root.app.runBin(["new"], function(ok, out, error) {
-      if (!ok) root.app.say(error || "Could not create a widget", true)
+      if (!ok) root.app.say(error || root.ui.t("board.createFailed"), true)
       else root.app.say(out)
       root.rescan()
     })
@@ -262,7 +262,7 @@ Item {
     if (!root.selectedPath) return
     var name = root.title(root.selected)
     root.app.runBin([command, root.selectedPath], function(ok, out, error) {
-      if (!ok) root.app.say(error || "Could not " + command + " " + name, true)
+      if (!ok) root.app.say(error || root.ui.t("board." + command + "Failed", [name]), true)
       else if (out) root.app.say(out)
     })
   }
@@ -296,10 +296,10 @@ Item {
     // One byte more than a launcher takes tells a file that is too big.
     root.app.run(["head", "-c", String(Share.MAX_BYTES + 1), "--", root.selectedPath], function(code, out) {
       if (!root.shareIs(n)) return
-      if (code !== 0) return root.updateShare({ error: "Can't read " + file })
+      if (code !== 0) return root.updateShare({ error: root.ui.t("share.unreadable", [file]) })
       var text = Share.prepare(OwlJs, out)
       if (Share.bytes(text) > Share.MAX_BYTES)
-        return root.updateShare({ text: text, error: file + " is over " + Share.MAX_BYTES / 1024 + " KB, more than a launcher takes" })
+        return root.updateShare({ text: text, error: root.ui.t("share.tooBig", [file, Share.MAX_BYTES / 1024]) })
       root.updateShare({ text: text })
       root.makeShareCode(n, text)
     })
@@ -317,7 +317,7 @@ Item {
       if (!root.shareIs(n)) return root.removeShareFolder(folder)
       if (code !== 0 || !folder) {
         root.removeShareFolder(folder)
-        return root.updateShare({ error: root.app.errorText(err) || "Could not make a QR code" })
+        return root.updateShare({ error: root.app.errorText(err) || root.ui.t("share.codeFailed") })
       }
       root.shareFolder = folder
       var link = out.slice(cut + 1).trim()
@@ -334,7 +334,7 @@ Item {
     root.updateShare({ uploading: true, uploadError: "" })
     root.app.run([root.app.bin, "share", "--upload", "--png=" + png, "-"], function(code, out, err) {
       if (!root.shareIs(n)) return
-      if (code !== 0) root.updateShare({ uploading: false, uploadError: root.app.errorText(err) || "Something went wrong" })
+      if (code !== 0) root.updateShare({ uploading: false, uploadError: root.app.errorText(err) || root.ui.t("share.uploadFailed") })
       else root.updateShare({ uploading: false, pasted: true, png: "file://" + png })
     }, Share.minify(OwlJs, root.sharing.text))
   }
@@ -357,8 +357,8 @@ Item {
     var id = root.selectedStoreId
     if (!id) return
     root.app.runBin(["remove", "--yes", id], function(ok, out, error) {
-      if (ok) root.app.say("Removed " + id)
-      else root.app.say(error || "Could not remove " + id, true)
+      if (ok) root.app.say(root.ui.t("common.removed", [id]))
+      else root.app.say(error || root.ui.t("common.removeFailed", [id]), true)
       root.selected = ""
       root.rescan()
     })
@@ -682,10 +682,10 @@ Item {
           id: tileActions
           anchors.centerIn: parent
           spacing: 6
-          Btn { ui: root.ui; text: "Edit"; onClicked: root.edit() }
-          Btn { ui: root.ui; text: "Share"; onClicked: root.share() }
-          Btn { ui: root.ui; visible: root.selectedStoreId !== ""; text: "Uninstall"; onClicked: root.uninstall() }
-          Btn { ui: root.ui; visible: root.selectedStoreId === ""; text: "Take off"; onClicked: root.hideTile(root.selected) }
+          Btn { ui: root.ui; text: root.ui.t("board.edit"); onClicked: root.edit() }
+          Btn { ui: root.ui; text: root.ui.t("board.share"); onClicked: root.share() }
+          Btn { ui: root.ui; visible: root.selectedStoreId !== ""; text: root.ui.t("board.uninstall"); onClicked: root.uninstall() }
+          Btn { ui: root.ui; visible: root.selectedStoreId === ""; text: root.ui.t("board.takeOff"); onClicked: root.hideTile(root.selected) }
         }
       }
     }
@@ -699,15 +699,14 @@ Item {
       Label {
         ui: root.ui
         width: parent.width
-        text: "No widgets yet"
+        text: root.ui.t("board.empty")
         font.pixelSize: root.ui.fs.heading
         horizontalAlignment: Text.AlignHCenter
       }
       Label {
         ui: root.ui
         width: parent.width
-        text: "Get reviewed ones from the store, or write your own: a widget is one .owl file in "
-          + root.app.tilde(root.dir) + ", and it shows up here as you save it."
+        text: root.ui.t("board.emptyHint", [root.app.tilde(root.dir)])
         color: root.ui.muted
         font.pixelSize: root.ui.fs.body
         horizontalAlignment: Text.AlignHCenter
@@ -716,8 +715,8 @@ Item {
       Row {
         anchors.horizontalCenter: parent.horizontalCenter
         spacing: 6
-        Btn { ui: root.ui; text: "Open the store"; primary: true; onClicked: root.app.setTab("store") }
-        Btn { ui: root.ui; text: "The widget language"; onClicked: root.app.openUrl("https://github.com/" + root.app.repo + "/blob/main/docs/LANGUAGE.md") }
+        Btn { ui: root.ui; text: root.ui.t("board.openStore"); primary: true; onClicked: root.app.setTab("store") }
+        Btn { ui: root.ui; text: root.ui.t("board.language"); onClicked: root.app.openUrl("https://github.com/" + root.app.repo + "/blob/main/docs/LANGUAGE.md") }
       }
     }
   }
@@ -743,8 +742,8 @@ Item {
       spacing: 6
       visible: !root.editing
 
-      Btn { ui: root.ui; text: "Store"; onClicked: root.app.setTab("store") }
-      Btn { ui: root.ui; text: "Create"; onClicked: root.create() }
+      Btn { ui: root.ui; text: root.ui.t("board.store"); onClicked: root.app.setTab("store") }
+      Btn { ui: root.ui; text: root.ui.t("board.create"); onClicked: root.create() }
     }
 
     Label {
@@ -755,8 +754,8 @@ Item {
       anchors.rightMargin: root.ui.space
       anchors.verticalCenter: parent.verticalCenter
       text: root.editing
-        ? "Drag a tile to move it, an edge to resize it. Click beside the tiles when you're done."
-        : "Right-click or hold a widget to arrange, edit, share or publish it."
+        ? root.ui.t("board.arrangeHint")
+        : root.ui.t("board.hint")
       color: root.ui.muted
       font.pixelSize: root.ui.fs.caption
       elide: Text.ElideRight
@@ -802,11 +801,11 @@ Item {
     onCopyLink: {
       // --sensitive: clipboard history managers leave it out.
       root.app.run(["wl-copy", "--sensitive"], null, root.sharing.link)
-      root.app.say("Copied the link to " + root.sharing.name)
+      root.app.say(root.ui.t("share.copiedLink", [root.sharing.name]))
     }
     onCopyCode: {
       root.app.run(["bash", "-c", "exec wl-copy --sensitive --type image/png <\"$1\"", "copy", root.shareFolder + "/code.png"])
-      root.app.say("Copied the QR code of " + root.sharing.name)
+      root.app.say(root.ui.t("share.copiedCode", [root.sharing.name]))
     }
     onUpload: root.uploadShare()
     onCheckSecrets: { root.sharing = null; root.check() }

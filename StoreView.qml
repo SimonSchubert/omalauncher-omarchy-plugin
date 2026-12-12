@@ -42,15 +42,24 @@ Item {
   // Whether the open page explains its rating.
   property bool explaining: false
 
+  // The language the catalog was asked for in; picking another asks again.
+  readonly property string language: root.app.strings.language
+  property string askedIn: ""
+  onLanguageChanged: if (root.askedIn) root.load(true)
+
   function load(force) {
     if (root.loading || (root.widgets.length && !force)) return
     root.loading = true
     root.error = ""
+    root.askedIn = root.language
     root.app.fetchCatalog(function(text, error) {
       root.loading = false
-      if (error) { root.error = "Can't reach the store (" + error + ")"; return }
+      if (root.askedIn !== root.language) return root.load(true)
+      if (error) { root.error = root.ui.t("store.unreachable", [error]); return }
       root.today = new Date().toISOString().slice(0, 10)
-      try { root.widgets = Store.parse(text) } catch (e) { root.error = "The store sent something odd: " + e }
+      try { root.widgets = Store.parse(text) } catch (e) { root.error = root.ui.t("store.odd", [e]) }
+      // An open page goes on with its entry in the new catalog.
+      if (root.current) root.current = root.widgets.find(function(w) { return w.id === root.current.id }) || null
       root.showPending()
     })
   }
@@ -71,7 +80,13 @@ Item {
   function statusOf(w) { return Store.status(w, root.app.records[w.id] || null, OwlJs.LEVEL) }
 
   function actionLabel(s) {
-    return { install: "Install", installed: "Installed", update: "Update", review: "Update" }[s]
+    return root.ui.t({ install: "store.install", installed: "store.installed", update: "store.update", review: "store.update" }[s])
+  }
+
+  // A tab's name: the store's own words for the categories, as on the phone.
+  function tabName(name) {
+    var key = { all: "store.tabAll", "new": "store.tabNew", installed: "store.tabInstalled", other: "store.other" }[name]
+    return key ? root.ui.t(key) : name
   }
 
   function openPage(w) {
@@ -99,8 +114,9 @@ Item {
     root.busy = true
     root.app.runBin(["install", "--yes", "--sha256=" + w.sha256, w.id], function(ok, out, error) {
       root.busy = false
-      if (!ok) { root.app.say(error || "Could not install " + w.id, true); return }
-      root.app.say("Installed " + w.name + ". It's on your board" + (root.missing.length ? "; it still needs " + root.missing.join(" ") : "."))
+      if (!ok) { root.app.say(error || root.ui.t("store.installFailed", [w.id]), true); return }
+      root.app.say(root.missing.length ? root.ui.t("store.didInstallNeeds", [w.name, root.missing.join(" ")])
+        : root.ui.t("store.didInstall", [w.name]))
       root.installed()
     })
   }
@@ -111,8 +127,8 @@ Item {
     root.busy = true
     root.app.runBin(["remove", "--yes", w.id], function(ok, out, error) {
       root.busy = false
-      if (!ok) { root.app.say(error || "Could not remove " + w.id, true); return }
-      root.app.say("Removed " + w.name)
+      if (!ok) { root.app.say(error || root.ui.t("common.removeFailed", [w.id]), true); return }
+      root.app.say(root.ui.t("common.removed", [w.name]))
       root.installed()
     })
   }
@@ -195,7 +211,7 @@ Item {
       anchors.leftMargin: root.ui.space
       anchors.verticalCenter: parent.verticalCenter
       ui: root.ui
-      text: "‹ Back"
+      text: root.ui.t("common.back")
       onClicked: root.app.setTab("board")
     }
 
@@ -237,7 +253,7 @@ Item {
         anchors.fill: search
         verticalAlignment: Text.AlignVCenter
         visible: !search.text
-        text: (root.widgets.length ? "Search " + root.widgets.length + " widgets" : "Search") + "  /"
+        text: (root.widgets.length ? root.ui.t("store.searchCount", [root.widgets.length]) : root.ui.t("store.search")) + "  /"
         color: root.ui.muted
       }
     }
@@ -265,7 +281,7 @@ Item {
         delegate: Btn {
           required property var modelData
           ui: root.ui
-          text: Store.tabLabel(modelData)
+          text: Store.tabLabel(modelData, root.tabName(modelData.name))
           selected: root.tab === modelData.name
           onClicked: { root.tab = modelData.name; cards.positionViewAtBeginning() }
         }
@@ -342,7 +358,7 @@ Item {
               anchors.left: parent.left
               anchors.right: rated.left
               anchors.rightMargin: 6
-              text: "by " + card.modelData.author
+              text: root.ui.t("store.by", [card.modelData.author])
               color: root.ui.muted
               font.pixelSize: root.ui.fs.caption
               elide: Text.ElideRight
@@ -362,7 +378,7 @@ Item {
               id: badge
               ui: root.ui
               anchors.right: parent.right
-              text: card.state_ === "install" ? "" : card.state_ === "installed" ? "installed" : card.state_ === "newer" ? "needs an update" : "update"
+              text: card.state_ === "install" ? "" : root.ui.t(card.state_ === "installed" ? "store.badgeInstalled" : card.state_ === "newer" ? "store.badgeNewer" : "store.badgeUpdate")
               color: card.state_ === "installed" ? root.ui.green : card.state_ === "newer" ? root.ui.muted : root.ui.yellow
               font.pixelSize: root.ui.fs.caption
             }
@@ -397,8 +413,11 @@ Item {
     Label {
       ui: root.ui
       anchors.horizontalCenter: parent.horizontalCenter
-      text: root.loading ? "Loading the store…" : root.error || (root.query ? "Nothing matches “" + root.query + "”" + (root.tab === "all" ? "" : " in " + root.tab)
-        : root.tab === "new" ? "Nothing new in the last three days" : root.tab === "installed" ? "Nothing installed from the store yet" : "Nothing in " + root.tab)
+      text: root.loading ? root.ui.t("store.loading") : root.error
+        || (root.query && root.tab === "all" ? root.ui.t("store.noMatch", [root.query])
+        : root.query ? root.ui.t("store.noMatchIn", [root.query, root.tabName(root.tab)])
+        : root.tab === "new" ? root.ui.t("store.noNew") : root.tab === "installed" ? root.ui.t("store.noneInstalled")
+        : root.ui.t("store.nothingIn", [root.tabName(root.tab)]))
       color: root.error ? root.ui.red : root.ui.muted
       font.pixelSize: root.ui.fs.body
     }
@@ -406,7 +425,7 @@ Item {
       anchors.horizontalCenter: parent.horizontalCenter
       ui: root.ui
       visible: !!root.error
-      text: "Try again"
+      text: root.ui.t("store.tryAgain")
       onClicked: root.load(true)
     }
   }
@@ -444,7 +463,7 @@ Item {
         anchors.leftMargin: root.ui.space
         anchors.verticalCenter: parent.verticalCenter
         ui: root.ui
-        text: "‹ Back"
+        text: root.ui.t("common.back")
         onClicked: root.current = null
       }
       Label {
@@ -480,8 +499,8 @@ Item {
         Label {
           ui: root.ui
           width: parent.width
-          text: "by " + (panel.w.author || "") + "  ·  " + (panel.w.version || "") + "  ·  " + (panel.w.license || "")
-            + "  ·  " + (panel.w.size ? panel.w.size[0] + "x" + panel.w.size[1] : "") + "  ·  " + (panel.w.category || "other")
+          text: root.ui.t("store.by", [panel.w.author || ""]) + "  ·  " + (panel.w.version || "") + "  ·  " + (panel.w.license || "")
+            + "  ·  " + (panel.w.size ? panel.w.size[0] + "x" + panel.w.size[1] : "") + "  ·  " + (panel.w.category || root.ui.t("store.other"))
           color: root.ui.muted
           font.pixelSize: root.ui.fs.caption
           wrapMode: Text.Wrap
@@ -506,7 +525,7 @@ Item {
               Label {
                 ui: root.ui
                 anchors.verticalCenter: parent.verticalCenter
-                text: "AI rating"
+                text: root.ui.t("store.aiRating")
                 color: rateHover.containsMouse ? root.ui.fg : root.ui.muted
                 font.pixelSize: root.ui.fs.caption
               }
@@ -545,7 +564,7 @@ Item {
           ui: root.ui
           visible: panel.state_ === "newer"
           width: parent.width
-          text: (panel.record ? "This update" : "This widget") + " needs owl " + (panel.w.owl || 1) + ", and this Omalauncher runs up to owl " + OwlJs.LEVEL + ". Update Omalauncher to " + (panel.record ? "take it." : "install it.")
+          text: root.ui.t(panel.record ? "store.updateNeedsOwl" : "store.widgetNeedsOwl", [panel.w.owl || 1, OwlJs.LEVEL])
           color: root.ui.yellow
           wrapMode: Text.Wrap
         }
@@ -554,14 +573,14 @@ Item {
           ui: root.ui
           visible: panel.state_ === "review"
           width: parent.width
-          text: "This update changes what the widget runs or needs. Read it again before you update."
+          text: root.ui.t("store.review")
           color: root.ui.yellow
           wrapMode: Text.Wrap
         }
 
         Label {
           ui: root.ui
-          text: (panel.w.commands || []).length ? "It runs" : "It runs no commands"
+          text: root.ui.t((panel.w.commands || []).length ? "store.runs" : "store.runsNothing")
           font.pixelSize: root.ui.fs.title
         }
 
@@ -589,9 +608,9 @@ Item {
           ui: root.ui
           visible: !!(panel.w.requires && panel.w.requires.pacman && panel.w.requires.pacman.length)
           width: parent.width
-          text: "It needs  " + (panel.w.requires && panel.w.requires.pacman ? panel.w.requires.pacman.map(function(p) {
-            return root.missing.indexOf(p) >= 0 ? p + " (not installed)" : p
-          }).join("  ") : "")
+          text: root.ui.t("store.needs", [panel.w.requires && panel.w.requires.pacman ? panel.w.requires.pacman.map(function(p) {
+            return root.missing.indexOf(p) >= 0 ? root.ui.t("store.notInstalled", [p]) : p
+          }).join("  ") : ""])
           color: root.missing.length ? root.ui.yellow : root.ui.muted
           wrapMode: Text.Wrap
         }
@@ -599,7 +618,7 @@ Item {
         Label {
           ui: root.ui
           width: parent.width
-          text: "Widgets run their commands as you, with your files and the network. Every widget in the store was reviewed, and the download is checked against the reviewed file."
+          text: root.ui.t("store.warning")
           color: root.ui.muted
           font.pixelSize: root.ui.fs.caption
           wrapMode: Text.Wrap
@@ -607,9 +626,10 @@ Item {
       }
     }
 
-    Row {
+    // A second line where a language's words need it.
+    Flow {
       id: actions
-      anchors { left: parent.left; bottom: parent.bottom; margins: root.ui.space }
+      anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: root.ui.space }
       spacing: 6
 
       Btn {
@@ -618,25 +638,25 @@ Item {
         // No digest to bind the download to, or packages that aren't names: not offered.
         enabled: !root.busy && Store.installable(panel.w)
         primary: true
-        text: root.busy ? "Installing…" : root.actionLabel(panel.state_)
+        text: root.busy ? root.ui.t("store.installing") : root.actionLabel(panel.state_)
         onClicked: root.install()
       }
       Btn {
         ui: root.ui
         visible: !!panel.record && root.missing.length > 0
-        text: "Install packages…"
+        text: root.ui.t("store.installPackages")
         onClicked: root.installPackages()
       }
       Btn {
         ui: root.ui
         visible: !!panel.record
         enabled: !root.busy
-        text: "Remove"
+        text: root.ui.t("store.remove")
         onClicked: root.uninstall()
       }
       Btn {
         ui: root.ui
-        text: "Source"
+        text: root.ui.t("store.source")
         onClicked: root.app.openUrl("https://github.com/" + root.app.repo + "/tree/main/widgets/" + (panel.w.id || ""))
       }
     }
@@ -666,19 +686,19 @@ Item {
 
           Label {
             ui: root.ui
-            text: "AI rating"
+            text: root.ui.t("store.aiRating")
             font.pixelSize: root.ui.fs.title
           }
           Label {
             ui: root.ui
             width: parent.width
-            text: "Not reviews from people. Each AI model below was shown this one side by side with others from the store, many times over, and asked each time which looks more polished and which one you'd rather keep using. Those picks rank the whole store, and the stars are the average of their ratings."
+            text: root.ui.t("store.aiRatingHow")
             color: root.ui.muted
             wrapMode: Text.Wrap
           }
           Label {
             ui: root.ui
-            text: "ranked by"
+            text: root.ui.t("store.rankedBy")
             color: root.ui.muted
             font.pixelSize: root.ui.fs.caption
           }
@@ -705,7 +725,7 @@ Item {
               anchors.right: parent.right
               ui: root.ui
               primary: true
-              text: "Close"
+              text: root.ui.t("common.close")
               onClicked: root.explaining = false
             }
           }

@@ -24,6 +24,12 @@ phone and this app install it from.
 It runs on Quickshell and draws in the current Omarchy theme. On another
 desktop it falls back to a plain palette.
 
+The app is in the language picked under Omarchy's Setup > Region > Language
+(elsewhere, the system's), and so are the store's names and descriptions:
+English, German, Spanish, Indonesian, Portuguese, Russian, Turkish and
+Chinese. Its text is in `i18n/<lang>.json`; a string missing there shows in
+English. What `omarchy-widgets` prints is in English.
+
 ## Install
 
 On Omarchy it is a plugin: Omalauncher's mark in the bar, which opens your

@@ -85,9 +85,9 @@ test("tabs are the phone's: all, new, categories by size, other, installed", () 
   const tabs = S.tabs(ws, records, 25, "2026-11-21")
   assert.deepEqual(tabs.map((t) => [t.name, t.count]), [["all", 6], ["new", 2], ["news", 2], ["time", 1], ["brand-new", 1], ["other", 1], ["installed", 2]])
   assert.equal(tabs.at(-1).updates, 1)
-  assert.deepEqual(tabs.map(S.tabLabel), ["all 6", "new 2", "news 2", "time 1", "brand-new 1", "other 1", "installed 2 · 1↑"])
+  assert.deepEqual(tabs.map((t) => S.tabLabel(t, t.name)), ["all 6", "new 2", "news 2", "time 1", "brand-new 1", "other 1", "installed 2 · 1↑"])
   // new and installed are there when empty; other only when something has no category.
-  assert.deepEqual(S.tabs([entry], {}, 25, "2026-11-21").map(S.tabLabel), ["all 1", "new 0", "time 1", "installed 0"])
+  assert.deepEqual(S.tabs([entry], {}, 25, "2026-11-21").map((t) => S.tabLabel(t, t.name)), ["all 1", "new 0", "time 1", "installed 0"])
   // An update this runtime can't run isn't counted.
   assert.equal(S.tabs([{ ...entry, owl: 26 }], records, 25, "2026-11-21").at(-1).updates, 0)
 })
@@ -99,7 +99,7 @@ test("the catalog doesn't decide how many tabs there are, or how long one's name
   assert.equal(tabs.length, 35)
   assert.equal(tabs[0].count, 100)
   const long = S.tabs([{ ...entry, category: "x".repeat(25) }], {}, 25, "2026-11-21")
-  assert.deepEqual(long.map(S.tabLabel), ["all 1", "new 0", "other 1", "installed 0"])
+  assert.deepEqual(long.map((t) => S.tabLabel(t, t.name)), ["all 1", "new 0", "other 1", "installed 0"])
 })
 
 test("filter narrows to a tab and a search", () => {

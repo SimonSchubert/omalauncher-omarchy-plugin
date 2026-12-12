@@ -145,17 +145,18 @@ function tabs(widgets, records, level, today) {
   return out
 }
 
-// "installed 5 · 2↑", "news 15": a tab's name, how many it holds and, on
-// installed, how many have an update.
-function tabLabel(tab) {
-  return tab.name + " " + tab.count + (tab.updates > 0 ? " · " + tab.updates + "↑" : "")
+// "installed 5 · 2↑", "news 15": a tab's name as `name` writes it, how many it
+// holds and, on installed, how many have an update.
+function tabLabel(tab, name) {
+  return name + " " + tab.count + (tab.updates > 0 ? " · " + tab.updates + "↑" : "")
 }
 
 // Lowercase, with - and _ as spaces, so "hacker-news" is found by "hacker news".
 function words(s) { return String(s || "").toLowerCase().replace(/[-_]/g, " ") }
 
 // Catalog order -- the store's own -- narrowed to a tab and a search, which
-// looks in the name, the description, the author and the category. new is
+// looks in the name, the description, the author, the category and the id,
+// which has the English name when the catalog is translated. new is
 // newest first, a day's widgets in the catalog's order.
 function filter(widgets, query, tab, records, today) {
   var q = words(String(query || "").trim())
@@ -165,7 +166,7 @@ function filter(widgets, query, tab, records, today) {
     else if (tab === "other") { if (category(w) !== null) return false }
     else if (tab && tab !== "all" && category(w) !== tab) return false
     if (!q) return true
-    return [w.name, w.description, w.author, w.category].some(function (t) { return words(t).indexOf(q) >= 0 })
+    return [w.name, w.description, w.author, w.category, w.id].some(function (t) { return words(t).indexOf(q) >= 0 })
   })
   if (tab === "new") {
     out = out.map(function (w, i) { return [w, i] })

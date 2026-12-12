@@ -52,7 +52,7 @@ Item {
       id: head
       ui: root.ui
       anchors { top: parent.top; left: parent.left; right: parent.right; margins: card.pad }
-      text: root.sharing ? "Share " + root.sharing.name : ""
+      text: root.sharing ? root.ui.t("share.title", [root.sharing.name]) : ""
       elide: Text.ElideRight
       font.pixelSize: root.ui.fs.title
     }
@@ -74,8 +74,8 @@ Item {
         Row {
           spacing: 6
           visible: root.source !== ""
-          Btn { ui: root.ui; text: root.showSource ? "Hide the file" : "Show the whole file"; onClicked: root.showSource = !root.showSource }
-          Btn { ui: root.ui; visible: root.showSource; text: "Check for secrets"; onClicked: root.checkSecrets() }
+          Btn { ui: root.ui; text: root.ui.t(root.showSource ? "share.hideFile" : "share.showFile"); onClicked: root.showSource = !root.showSource }
+          Btn { ui: root.ui; visible: root.showSource; text: root.ui.t("share.checkSecrets"); onClicked: root.checkSecrets() }
         }
 
         Rectangle {
@@ -109,7 +109,7 @@ Item {
           ui: root.ui
           width: parent.width
           visible: !!root.sharing && !root.sharing.error && root.link === ""
-          text: "Making the code…"
+          text: root.ui.t("share.making")
           color: root.ui.muted
         }
 
@@ -157,14 +157,14 @@ Item {
               anchors.horizontalCenter: parent.horizontalCenter
               primary: true
               enabled: !(root.sharing && root.sharing.uploading)
-              text: root.sharing && root.sharing.uploading ? "Uploading…" : "Get QR code"
+              text: root.ui.t(root.sharing && root.sharing.uploading ? "share.uploading" : "share.getCode")
               onClicked: root.upload()
             }
             Label {
               ui: root.ui
               width: parent.width
               horizontalAlignment: Text.AlignHCenter
-              text: "Too big for one code: uploads it, public, to dpaste.com for 7 days"
+              text: root.ui.t("share.uploadOffer")
               color: root.ui.muted
               wrapMode: Text.Wrap
             }
@@ -184,9 +184,9 @@ Item {
           ui: root.ui
           width: parent.width
           visible: root.link !== ""
-          text: !root.hasCode ? (root.sendable ? "Or send the link: permanent, the whole file is in it." : "Too big to send as a link: the QR code is the way to share it.")
-            : root.sharing && root.sharing.pasted ? "Links to dpaste.com, gone in 7 days." + (root.sendable ? " The link below is permanent." : "")
-            : "Scan it with the phone's camera: it opens in Omalauncher, which shows everything the widget runs before adding it. Permanent: the whole file is in the image, and nothing is uploaded."
+          text: root.ui.t(!root.hasCode ? (root.sendable ? "share.sendLink" : "share.tooBigLink")
+            : root.sharing && root.sharing.pasted ? (root.sendable ? "share.pastedLink" : "share.pasted")
+            : "share.scan")
           color: root.ui.muted
           wrapMode: Text.Wrap
         }
@@ -194,8 +194,8 @@ Item {
         Row {
           spacing: 6
           visible: root.hasCode || root.sendable
-          Btn { ui: root.ui; visible: root.hasCode; text: "Copy QR code"; onClicked: root.copyCode() }
-          Btn { ui: root.ui; visible: root.sendable; text: "Copy link"; onClicked: root.copyLink() }
+          Btn { ui: root.ui; visible: root.hasCode; text: root.ui.t("share.copyCode"); onClicked: root.copyCode() }
+          Btn { ui: root.ui; visible: root.sendable; text: root.ui.t("share.copyLink"); onClicked: root.copyLink() }
         }
 
         // For everyone, as the phone's Share has it: your own widgets only.
@@ -207,18 +207,18 @@ Item {
           Rectangle { width: parent.width; height: 1; color: root.ui.border }
           Label {
             ui: root.ui
-            text: "in the store"
+            text: root.ui.t("share.inStore")
             color: root.ui.accent
             font.pixelSize: root.ui.fs.title
           }
           Label {
             ui: root.ui
             width: parent.width
-            text: "Your agent forks the store and opens a pull request; a maintainer reviews it."
+            text: root.ui.t("share.publishHint")
             color: root.ui.muted
             wrapMode: Text.Wrap
           }
-          Btn { ui: root.ui; primary: true; text: "Publish with your agent"; onClicked: root.publish() }
+          Btn { ui: root.ui; primary: true; text: root.ui.t("share.publish"); onClicked: root.publish() }
         }
       }
     }
@@ -227,7 +227,7 @@ Item {
       id: close
       ui: root.ui
       anchors { left: parent.left; bottom: parent.bottom; margins: card.pad }
-      text: "Close"
+      text: root.ui.t("common.close")
       onClicked: root.dismissed()
     }
   }
