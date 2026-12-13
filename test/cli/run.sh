@@ -204,6 +204,7 @@ class H(http.server.BaseHTTPRequestHandler):
         open(sys.argv[2] + "/pasted", "w", newline="").write(f["content"][0])
         open(sys.argv[2] + "/days", "w").write(f["expiry_days"][0] + " " + self.path)
         ok = "refuse me" not in f["content"][0]
+        if "hang up" in f["content"][0]: return
         self.send_response(201 if ok else 429); self.end_headers()
         self.wfile.write(b"https://dpaste.com/NewOne123\n")
     def log_message(self, *a): pass
@@ -220,6 +221,29 @@ check "for 7 days" 0 "^7 /api/v2/$" cat "$t/days"
 echo "refuse me" >"$t/refused.owl"
 check "an upload that's refused says so" 1 "dpaste.com said 429" "${up[@]}" "$t/refused.owl"
 check "and one that can't be made" 1 "can't reach dpaste.com" env OMARCHY_WIDGETS_PASTE=http://127.0.0.1:1 "$bin" share --upload "$t/big.owl"
+echo "hang up" >"$t/cut.owl"
+check "one that may have gone through says so" 1 "may be on it, public" "${up[@]}" "$t/cut.owl"
+# Nothing goes up when its code can't be drawn.
+mkdir -p "$t/stub-noqr" "$t/stub-badqr" "$t/stub-onceqr"
+for c in bash env sed basename wc mktemp rm cat curl tr dirname readlink; do ln -sf "$(command -v "$c")" "$t/stub-noqr/$c"; done
+printf '#!/bin/sh\nexit 1\n' >"$t/stub-badqr/qrencode"
+# Draws the first code and no other.
+printf '#!/bin/sh\n[ -e "%s/drawn" ] && exit 1\n: >"%s/drawn"\nfor a; do last=$a; done\necho png >"$last"\n' "$t" "$t" >"$t/stub-onceqr/qrencode"
+chmod +x "$t"/stub-*qr/qrencode
+rm -f "$t/pasted"
+check "an upload without qrencode stops first" 1 "qrencode is not installed" env PATH="$t/stub-noqr" "${up[@]}" --png="$t/up.png" "$t/big.owl"
+check "so does one whose code can't be drawn" 1 "nothing was uploaded" env PATH="$t/stub-badqr:$PATH" "${up[@]}" --png="$t/up.png" "$t/big.owl"
+check "and one whose code can't be written" 1 "nothing was uploaded" env PATH="$t/stub-onceqr:$PATH" "${up[@]}" --png="$t/no/such/up.png" "$t/big.owl"
+check "nothing was sent" 1 "" test -e "$t/pasted"
+rm -f "$t/drawn"
+check "a code that fails after the upload still gives the link" 1 "w#dpaste\.NewOne123" env PATH="$t/stub-onceqr:$PATH" "${up[@]}" --png="$t/up.png" "$t/big.owl"
+# The certificate dpaste.com leaves out: found by its hash, and vouched for by a root systems have.
+if command -v openssl >/dev/null && [[ -f /etc/ssl/certs/ca-certificates.crt ]]; then
+  for c in "$here"/../../certs/*.0; do
+    check "$(basename "$c") is named by its hash" 0 "^$(basename "$c" .0)$" openssl x509 -in "$c" -noout -hash
+    check "and signed by a trusted root" 0 "OK" openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt "$c"
+  done
+fi
 if command -v qrencode >/dev/null; then
   check "share --png draws the code" 0 "" "$bin" share --png="$t/qr.png" "$t/hi.owl"
   check "a PNG" 0 "PNG" file "$t/qr.png"
@@ -233,7 +257,7 @@ printf "%%s\n" "$@" >"%s/qr.args"
 cat >"%s/qr.stdin"
 ' "$t" "$t" >"$t/stub-qr/qrencode"
 chmod +x "$t/stub-qr/qrencode"
-env PATH="$t/stub-qr:$PATH" "$bin" share --png="$t/qr2.png" "$t/hi.owl" >/dev/null
+env PATH="$t/stub-qr:$PATH" "$bin" share --png="$t/qr2.png" "$t/hi.owl" >/dev/null 2>&1
 check "qrencode gets the link on stdin" 0 "^https://.*#owl1\." cat "$t/qr.stdin"
 check "and not as an argument" 0 "" sh -c "! grep -q owl1 '$t/qr.args'"
 

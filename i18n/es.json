@@ -38,6 +38,7 @@
   "share.tooBigLink": "Demasiado grande para enviarlo como enlace: el código QR es la forma de compartirlo.",
   "share.pasted": "Enlaza a dpaste.com; desaparece en 7 días.",
   "share.pastedLink": "Enlaza a dpaste.com; desaparece en 7 días. El enlace de abajo es permanente.",
+  "share.uploaded": "Está en dpaste.com, público, durante 7 días: %1",
   "share.scan": "Escanéalo con la cámara del teléfono: se abre en Omalauncher, que muestra todo lo que ejecuta el widget antes de agregarlo. Permanente: el archivo completo está en la imagen y no se sube nada.",
   "share.copyCode": "Copiar código QR",
   "share.copyLink": "Copiar enlace",

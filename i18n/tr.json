@@ -38,6 +38,7 @@
   "share.tooBigLink": "Bağlantı olarak göndermek için çok büyük: paylaşmanın yolu QR kodu.",
   "share.pasted": "dpaste.com sitesine gider, 7 gün sonra silinir.",
   "share.pastedLink": "dpaste.com sitesine gider, 7 gün sonra silinir. Aşağıdaki bağlantı kalıcıdır.",
+  "share.uploaded": "dpaste.com'da, herkese açık, 7 gün boyunca: %1",
   "share.scan": "Telefonun kamerasıyla tara: Omalauncher’da açılır ve widget eklenmeden önce çalıştırdığı her şeyi gösterir. Kalıcı: dosyanın tamamı görüntünün içinde, hiçbir şey yüklenmez.",
   "share.copyCode": "QR kodunu kopyala",
   "share.copyLink": "Bağlantıyı kopyala",

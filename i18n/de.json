@@ -38,6 +38,7 @@
   "share.tooBigLink": "Zu groß für einen Link: Teile es über den QR-Code.",
   "share.pasted": "Verweist auf dpaste.com, in 7 Tagen gelöscht.",
   "share.pastedLink": "Verweist auf dpaste.com, in 7 Tagen gelöscht. Der Link unten ist dauerhaft.",
+  "share.uploaded": "Liegt öffentlich auf dpaste.com, 7 Tage lang: %1",
   "share.scan": "Scanne ihn mit der Handykamera: Er öffnet sich in Omalauncher, das alles zeigt, was das Widget ausführt, bevor es hinzugefügt wird. Dauerhaft: Die ganze Datei steckt im Bild, und nichts wird hochgeladen.",
   "share.copyCode": "QR-Code kopieren",
   "share.copyLink": "Link kopieren",

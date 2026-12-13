@@ -121,7 +121,9 @@ in it, up to 100 KB of link. In a terminal that is `omarchy-widgets share
 Someone shared a link with you? `omarchy-widgets import '<link>'` shows the
 whole file and adds it as `shared-<name>.owl` if you agree. That includes the
 launcher's short links (`#dpaste.<id>`) for widgets too big for one code: the
-file is fetched from dpaste.com, where it stays for 7 days.
+file is fetched from dpaste.com, where it stays for 7 days. `certs/` has a
+Let's Encrypt certificate dpaste.com's server leaves out, used only for calls to
+it.
 
 ## Using it
 

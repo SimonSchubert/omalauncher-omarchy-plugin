@@ -38,6 +38,7 @@
   "share.tooBigLink": "太大了，无法作为链接发送：请用二维码分享。",
   "share.pasted": "指向 dpaste.com，7 天后失效。",
   "share.pastedLink": "指向 dpaste.com，7 天后失效。下面的链接永久有效。",
+  "share.uploaded": "已公开上传到 dpaste.com，保留 7 天：%1",
   "share.scan": "用手机相机扫描：它会在 Omalauncher 中打开，并在添加前显示小组件运行的所有内容。永久有效：整个文件都在图片里，不会上传任何内容。",
   "share.copyCode": "复制二维码",
   "share.copyLink": "复制链接",

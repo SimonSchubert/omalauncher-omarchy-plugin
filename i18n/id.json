@@ -38,6 +38,7 @@
   "share.tooBigLink": "Terlalu besar untuk dikirim sebagai tautan: bagikan lewat kode QR.",
   "share.pasted": "Mengarah ke dpaste.com, hilang dalam 7 hari.",
   "share.pastedLink": "Mengarah ke dpaste.com, hilang dalam 7 hari. Tautan di bawah permanen.",
+  "share.uploaded": "Ada di dpaste.com, publik, selama 7 hari: %1",
   "share.scan": "Pindai dengan kamera ponsel: kode terbuka di Omalauncher, yang menampilkan semua yang dijalankan widget sebelum menambahkannya. Permanen: seluruh file ada di dalam gambar, dan tidak ada yang diunggah.",
   "share.copyCode": "Salin kode QR",
   "share.copyLink": "Salin tautan",

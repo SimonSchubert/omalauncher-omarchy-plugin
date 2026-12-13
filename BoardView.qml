@@ -273,9 +273,10 @@ Item {
   // Sharing: the selected widget as a link and a QR code to scan with the
   // phone's camera, which opens it in the launcher (see `omarchy-widgets share`),
   // as the launcher shares one (its ShareWidgetScreen.kt).
-  // { id, name, text, link, png, error, uploading, pasted, uploadError }:
+  // { id, name, text, link, png, error, uploading, pasted, uploadError, uploaded }:
   // text is the file as it is shared, "" until it's read; png is the code, ""
-  // for a widget too big for one until it's uploaded (pasted).
+  // for a widget too big for one until it's uploaded (pasted); uploaded is the
+  // link to an upload whose code couldn't be drawn.
   property var sharing: null
   property int shareCount: 0
   // The folder of the code on screen, this board's own: every share gets a new
@@ -291,7 +292,7 @@ Item {
     if (!root.selectedPath) return
     var n = ++root.shareCount
     root.dropShareCode()
-    root.sharing = { id: n, name: root.title(root.selected), text: "", link: "", png: "", error: "", uploading: false, pasted: false, uploadError: "" }
+    root.sharing = { id: n, name: root.title(root.selected), text: "", link: "", png: "", error: "", uploading: false, pasted: false, uploadError: "", uploaded: "" }
     var file = root.selected
     // One byte more than a launcher takes tells a file that is too big.
     root.app.run(["head", "-c", String(Share.MAX_BYTES + 1), "--", root.selectedPath], function(code, out) {
@@ -328,13 +329,16 @@ Item {
   // A widget too big for one code, once you ask: on dpaste.com, and the code
   // holds the link to it.
   function uploadShare() {
-    if (!root.sharing || root.sharing.uploading || !root.shareFolder) return
+    if (!root.sharing || root.sharing.uploading || root.sharing.pasted || root.sharing.uploaded || !root.shareFolder) return
     var n = root.sharing.id
     var png = root.shareFolder + "/code.png"
     root.updateShare({ uploading: true, uploadError: "" })
     root.app.run([root.app.bin, "share", "--upload", "--png=" + png, "-"], function(code, out, err) {
-      if (!root.shareIs(n)) return
-      if (code !== 0) root.updateShare({ uploading: false, uploadError: root.app.errorText(err) || root.ui.t("share.uploadFailed") })
+      // Printed once the widget is up, also when its code couldn't be drawn.
+      var link = out.trim()
+      // Closed in the meantime: it's public all the same, so say where.
+      if (!root.shareIs(n)) { if (link) root.app.say(root.ui.t("share.uploaded", [link])); return }
+      if (code !== 0) root.updateShare({ uploading: false, uploaded: link, uploadError: root.app.errorText(err) || root.ui.t("share.uploadFailed") })
       else root.updateShare({ uploading: false, pasted: true, png: "file://" + png })
     }, Share.minify(OwlJs, root.sharing.text))
   }
@@ -800,7 +804,7 @@ Item {
     onDismissed: root.sharing = null
     onCopyLink: {
       // --sensitive: clipboard history managers leave it out.
-      root.app.run(["wl-copy", "--sensitive"], null, root.sharing.link)
+      root.app.run(["wl-copy", "--sensitive"], null, root.sharing.uploaded || root.sharing.link)
       root.app.say(root.ui.t("share.copiedLink", [root.sharing.name]))
     }
     onCopyCode: {

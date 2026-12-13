@@ -23,6 +23,8 @@ Item {
   readonly property string source: root.sharing ? root.sharing.text : ""
   readonly property string link: root.sharing ? root.sharing.link : ""
   readonly property bool hasCode: !!root.sharing && root.sharing.png !== ""
+  // Uploaded, but without a code: its link is all there is of it.
+  readonly property string uploaded: root.sharing ? root.sharing.uploaded : ""
   readonly property bool sendable: Share.sendable(root.link)
   property bool showSource: false
   readonly property int shareId: root.sharing ? root.sharing.id : 0
@@ -116,8 +118,8 @@ Item {
         Label {
           ui: root.ui
           width: parent.width
-          visible: !!root.sharing && root.sharing.error !== ""
-          text: root.sharing ? root.sharing.error : ""
+          visible: text !== ""
+          text: !root.sharing ? "" : root.sharing.error || (root.uploaded ? root.sharing.uploadError : "")
           color: root.ui.red
           wrapMode: Text.Wrap
         }
@@ -142,7 +144,7 @@ Item {
 
         // Too big for one code: uploading it is yours to ask for.
         Rectangle {
-          visible: root.link !== "" && !root.hasCode
+          visible: root.link !== "" && !root.hasCode && root.uploaded === ""
           width: parent.width
           height: offer.implicitHeight + 4 * root.ui.space
           color: "transparent"
@@ -184,18 +186,18 @@ Item {
           ui: root.ui
           width: parent.width
           visible: root.link !== ""
-          text: root.ui.t(!root.hasCode ? (root.sendable ? "share.sendLink" : "share.tooBigLink")
+          text: root.uploaded ? root.ui.t("share.uploaded", [root.uploaded]) : root.ui.t(!root.hasCode ? (root.sendable ? "share.sendLink" : "share.tooBigLink")
             : root.sharing && root.sharing.pasted ? (root.sendable ? "share.pastedLink" : "share.pasted")
             : "share.scan")
           color: root.ui.muted
-          wrapMode: Text.Wrap
+          wrapMode: Text.WrapAtWordBoundaryOrAnywhere
         }
 
         Row {
           spacing: 6
-          visible: root.hasCode || root.sendable
+          visible: root.hasCode || root.sendable || root.uploaded !== ""
           Btn { ui: root.ui; visible: root.hasCode; text: root.ui.t("share.copyCode"); onClicked: root.copyCode() }
-          Btn { ui: root.ui; visible: root.sendable; text: root.ui.t("share.copyLink"); onClicked: root.copyLink() }
+          Btn { ui: root.ui; visible: root.sendable || root.uploaded !== ""; text: root.ui.t("share.copyLink"); onClicked: root.copyLink() }
         }
 
         // For everyone, as the phone's Share has it: your own widgets only.

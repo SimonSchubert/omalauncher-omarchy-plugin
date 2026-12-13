@@ -356,6 +356,12 @@ SHARE_MAX=2953
 SHARE_MAX_BYTES=1572864
 SHARE_DAYS=7
 PASTE=${OMARCHY_WIDGETS_PASTE:-https://dpaste.com}
+# dpaste.com's certificate ends at Let's Encrypt's new root, which the system may
+# not have yet, and the server leaves out the certificate that ties it to the old
+# one. certs/ has that one (named by its hash, as OpenSSL looks it up): for these
+# calls only, next to the system's own, unless curl is told what to trust.
+paste_trust=()
+[[ -n ${CURL_CA_BUNDLE:-}${SSL_CERT_FILE:-}${SSL_CERT_DIR:-} ]] || paste_trust=(--capath "$APPDIR/certs")
 
 share_encode() {
   perl -MIO::Compress::RawDeflate=rawdeflate -MMIME::Base64=encode_base64url -e '
@@ -385,15 +391,17 @@ share_decode() {
 # the link ends in #dpaste.<id> instead. Stops past SHARE_MAX_BYTES too.
 share_fetch() {
   need curl
-  local tmp code=0
+  local tmp code=0 status
   tmp=$(mktemp)
-  curl -q -fsS --max-time 20 --max-filesize "$SHARE_MAX_BYTES" \
+  # dpaste.com takes one request a second and answers 429 to more; --retry waits and asks again.
+  status=$(curl -q "${paste_trust[@]}" -fsS --retry 2 --max-time 20 --max-filesize "$SHARE_MAX_BYTES" \
     -A "omarchy-widgets (+https://github.com/SimonSchubert/omalauncher-omarchy-plugin)" \
-    -o "$tmp" "$PASTE/$1.txt" 2>/dev/null || code=$?
+    -o "$tmp" -w '%{http_code}' "$PASTE/$1.txt" 2>/dev/null) || code=$?
   case $code in
     0) ;;
     63) rm -f "$tmp"; die "the widget is over $((SHARE_MAX_BYTES / 1024)) KB" ;;
-    22) rm -f "$tmp"; die "it expired or was deleted from dpaste.com" ;;
+    22) rm -f "$tmp"; die "$([[ $status == 404 || $status == 410 ]] && echo "it expired or was deleted from dpaste.com" || echo "dpaste.com said $status")" ;;
+    60) rm -f "$tmp"; die "dpaste.com's certificate isn't trusted on this system" ;;
     *) rm -f "$tmp"; die "can't reach dpaste.com" ;;
   esac
   (($(wc -c <"$tmp") <= SHARE_MAX_BYTES)) || { rm -f "$tmp"; die "the widget is over $((SHARE_MAX_BYTES / 1024)) KB"; }
@@ -407,17 +415,30 @@ share_upload() {
   need curl
   local out code=0 status url
   # The answer, then its status on a line of its own. The file goes in as a file, never as an argument.
-  out=$(curl -q -sS --proto =http,https --max-time 60 --max-filesize 4096 \
+  out=$(curl -q "${paste_trust[@]}" -sS --proto =http,https --max-time 60 --max-filesize 4096 \
     -A "omarchy-widgets (+https://github.com/SimonSchubert/omalauncher-omarchy-plugin)" \
     --data-urlencode "content@$1" --data "expiry_days=$SHARE_DAYS" \
     -w '\n%{http_code}' "$PASTE/api/v2/" 2>/dev/null) || code=$?
-  ((code == 0)) || die "can't reach dpaste.com"
+  case $code in
+    0) ;;
+    # Never connected (no such host, refused, no TLS): nothing was sent.
+    60) die "dpaste.com's certificate isn't trusted on this system, so nothing was uploaded" ;;
+    5 | 6 | 7 | 35) die "can't reach dpaste.com" ;;
+    *) die "dpaste.com didn't finish its answer: the widget may be on it, public, for $SHARE_DAYS days" ;;
+  esac
   status=${out##*$'\n'}
   [[ $status == 201 ]] || die "dpaste.com said $status"
   # It answers with the new paste's URL: https://dpaste.com/<id>
   url=$(tr -d '[:space:]' <<<"${out%$'\n'*}")
-  [[ ${url##*/} =~ ^[A-Za-z0-9]{4,16}$ ]] || die "dpaste.com sent something unexpected"
+  [[ ${url##*/} =~ ^[A-Za-z0-9]{4,16}$ ]] || die "dpaste.com took the widget, public, for $SHARE_DAYS days, but didn't say where it is"
   echo "${url##*/}"
+}
+
+# Draws $1 as a QR code into --png.
+share_draw() {
+  # Through stdin: an argument shows the whole widget to every local user.
+  # The code holds the whole widget too: readable only by you.
+  (umask 077 && rm -f "$png" && printf '%s' "$1" | qrencode -t PNG -l L -s 8 -m 2 -o "$png") && [[ -s $png ]]
 }
 
 # Prints the link, and draws its code into --png, if one code holds it. `-` is
@@ -438,6 +459,13 @@ cmd_share() {
   (($(wc -c <"$file") <= SHARE_MAX_BYTES)) || die "$name is over $((SHARE_MAX_BYTES / 1024)) KB, more than a launcher takes"
   local link id
   if ((upload)); then
+    # An upload is public and can't be taken back: a code as long as the one it
+    # gets is drawn first, so one that can't be drawn stops here.
+    if [[ -n $png ]]; then
+      need qrencode
+      share_draw "${SHARE_LINK}dpaste.0000000000000000" || die "couldn't draw a QR code, so nothing was uploaded"
+      rm -f "$png"
+    fi
     id=$(share_upload "$file") || exit 1
     link=${SHARE_LINK}dpaste.$id
   else
@@ -448,9 +476,11 @@ cmd_share() {
   ((${#link} <= SHARE_MAX)) || fits=0
   if [[ -n $png ]] && ((fits)); then
     need qrencode
-    # Through stdin: an argument shows the whole widget to every local user.
-    # The code holds the whole widget too: readable only by you.
-    (umask 077 && rm -f "$png" && printf '%s' "$link" | qrencode -t PNG -l L -s 8 -m 2 -o "$png") || die "qrencode failed"
+    if ! share_draw "$link"; then
+      # What is uploaded already is only found by its link.
+      ((!upload)) || echo "$link"
+      die "qrencode failed"
+    fi
   fi
   echo "$link"
   if ((!fits)); then
