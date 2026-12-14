@@ -309,12 +309,12 @@ function paintOp(ctx, op, theme, fontFamily, images) {
     // Context2D has no letter spacing, so letterSpacing is left out here.
     var pieces = op.spans || [{ text: op.text }]
     var fonts = pieces.map(function(piece) { return canvasFont(op, piece, size, theme, fontFamily) })
-    var widths = pieces.map(function(piece, i) { ctx.font = fonts[i]; return ctx.measureText(piece.text).width })
+    var widths = pieces.map(function(piece, i) { return textWidth(ctx, theme, fonts[i], piece.text) })
     var total = widths.reduce(function(x, y) { return x + y }, 0)
     var x = n(1) - (op.align === "center" ? total / 2 : op.align === "end" ? total : 0)
     ctx.textAlign = "left"
     for (var t = 0; t < pieces.length; t++) {
-      ctx.font = fonts[t]
+      setFont(ctx, theme, fonts[t])
       ctx.fillStyle = pieces[t].color || base
       ctx.fillText(pieces[t].text, x, n(2))
       x += widths[t]
@@ -413,6 +413,28 @@ function scene(ctx, op, images) {
   ctx.restore()
 }
 
+// Qt parses a Context2D font each time it's set, even to what it already is: 0.05 ms, against 0.01 to draw a
+// character. For a drawing in spans of one character each, that was most of its frame. `theme` is made anew for
+// each painting, so it holds what that painting last set.
+function setFont(ctx, theme, font) {
+  if (theme.fontSet === font) return
+  ctx.font = font
+  theme.fontSet = font
+}
+
+// A text's width in a font, kept from one frame to the next: an animation draws the same few texts over and over.
+var widthsKept = new Map()
+function textWidth(ctx, theme, font, text) {
+  var key = font + "\n" + text
+  var width = widthsKept.get(key)
+  if (width !== undefined) return width
+  setFont(ctx, theme, font)
+  width = ctx.measureText(text).width
+  if (widthsKept.size >= 2000) widthsKept.clear()
+  widthsKept.set(key, width)
+  return width
+}
+
 // A Context2D font for a text(...) call's piece: the piece's own style over the call's.
 function canvasFont(op, piece, size, theme, fontFamily) {
   var name = piece.font !== undefined && piece.font !== null ? piece.font : op.font
@@ -423,10 +445,12 @@ function canvasFont(op, piece, size, theme, fontFamily) {
 }
 
 function group(ctx, op, theme, fontFamily, images, setup) {
+  var font = theme.fontSet
   ctx.save()
   setup()
   paint(ctx, op.ops || [], theme, fontFamily, images)
   ctx.restore()
+  theme.fontSet = font
 }
 
 // Every image a display list draws, so the Canvas can load them first.

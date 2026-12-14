@@ -6337,6 +6337,8 @@ Instance.prototype = {
     if (screen) result.title = this.program.screenTitle ? text(this.evalSafe(this.program.screenTitle, this.env)) : this.program.name
     // Last: the background and title above can be what reads `time`.
     result.readsTime = this.readsTime
+    // The rate it asks for, for the host's frame clock; null for the host's own.
+    result.fps = this.program.fps ? num(this.evalSafe(this.program.fps, this.env)) : null
     // The screen's reads count with the tile's: either on show is reason to draw again.
     if (screen && this.renderReads) for (var k in this.renderReads) this.reads[k] = true
     this.renderReads = this.reads

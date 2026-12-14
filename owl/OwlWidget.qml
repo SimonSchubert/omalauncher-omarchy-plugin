@@ -575,7 +575,8 @@ Item {
   // FrameAnimation has the window drawn again every display frame whether or
   // not a frame is taken, which measured a quarter of a core on its own.
   Timer {
-    interval: Math.max(1, Math.round(1000 / Math.max(1, root.host.frameRate)))
+    // No faster than the widget's own `fps` (owl 19).
+    interval: Math.max(1, Math.round(1000 / Math.max(1, root.tree && root.tree.fps > 0 ? Math.min(root.tree.fps, root.host.frameRate) : root.host.frameRate)))
     repeat: true
     running: root.active && !!root.program && root.program.animated && root.visible && root.needsFrames
     onTriggered: {
