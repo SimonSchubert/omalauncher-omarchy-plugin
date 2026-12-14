@@ -370,6 +370,7 @@ function scene(ctx, op, images) {
   ctx.save()
   ctx.lineJoin = "round"
   ctx.lineWidth = 0.6
+  var last = ""
   for (var q = 0; q < cols.length; q++) {
     var o = 6 * q
     var x0 = xy[o], y0 = xy[o + 1], x1 = xy[o + 2], y1 = xy[o + 3], x2 = xy[o + 4], y2 = xy[o + 5]
@@ -396,19 +397,27 @@ function scene(ctx, op, images) {
         // The image times the triangle's lit color, as the launcher draws it.
         ctx.save()
         ctx.globalCompositeOperation = "qt-multiply"
-        ctx.fillStyle = "#" + String(col).substr(3)
+        ctx.fillStyle = "#" + col.slice(-6)
         ctx.fill()
         ctx.restore()
         continue
       }
     }
-    var css = cssColor(col)
-    ctx.fillStyle = css
-    ctx.fill()
-    if (String(col).substr(1, 2).toLowerCase() === "ff") {
-      ctx.strokeStyle = css
-      ctx.stroke()
+    // #rrggbb is opaque; with an alpha in front it isn't.
+    if (col.length > 7) {
+      ctx.fillStyle = cssColor(col)
+      ctx.fill()
+      last = ""
+      continue
     }
+    // Reading a color is most of filling a small triangle, and neighbors often share theirs.
+    if (col !== last) {
+      ctx.fillStyle = col
+      ctx.strokeStyle = col
+      last = col
+    }
+    ctx.fill()
+    ctx.stroke()
   }
   ctx.restore()
 }

@@ -33,16 +33,34 @@ Canvas {
   // then does the frame clock repaint this canvas: a gradient beside an
   // animation was rasterised again every frame, for a picture that never moved.
   property bool drawsTime: true
-  onDrawsTimeChanged: if (root.widget) root.widget.timeCanvases += root.drawsTime ? 1 : -1
-  Component.onCompleted: if (root.widget && root.drawsTime) root.widget.timeCanvases += 1
-  Component.onDestruction: if (root.widget && root.drawsTime) root.widget.timeCanvases -= 1
+  onDrawsTimeChanged: root.countIn()
+  onWidgetChanged: root.countIn()
+  Component.onCompleted: root.countIn()
+  Component.onDestruction: { root.gone = true; root.countIn() }
+
+  // The widget this canvas is counted in by timeCanvases, or null. Kept, not
+  // worked out from what changed: the first drawing can come before
+  // onCompleted, and taking out a canvas that was never put in left the
+  // widget's count short, its clock stopped with a canvas still reading `time`.
+  property var countedIn: null
+  property bool gone: false
+  function countIn(): void {
+    var now = root.drawsTime && !root.gone ? root.widget : null
+    var was = root.countedIn
+    if (now === was) return
+    root.countedIn = now
+    if (was) was.timeCanvases -= 1
+    if (now) now.timeCanvases += 1
+  }
 
   readonly property var deps: [root.node, root.width, root.height,
     root.widget ? root.widget.renders : 0,
     root.widget && root.drawsTime ? root.widget.frame : 0,
     root.widget ? root.widget.palette : null, root.widget ? root.widget.fontsLoaded : 0,
     root.widget ? root.widget.filesLoaded : 0]
-  onDepsChanged: root.prepare()
+  // At once, not by callLater: a canvas first painted after the Texts around it had Qt lose their emoji.
+  // While a render is put on screen it waits for its end, `renders`, so a new node isn't drawn twice.
+  onDepsChanged: if (!root.widget || !root.widget.rendering) root.prepare()
 
   // The drawing's calls, worked out when anything it may read changed, and
   // rasterised only when they differ from the last ones. Working them out is a
@@ -50,7 +68,13 @@ Canvas {
   // every second for a clock it never draws would otherwise pay it every second.
   property var ops: null
   property string opsKey: ""
+  // How many drawings in a row differed from the one before. A 3D scene's all do, and writing thousands of
+  // triangles out to find that costs a quarter of drawing them: of one that long, after a few, only one in 16
+  // is compared. Any other is compared each time, since painting the same picture again costs more.
+  property int changes: 0
+  property bool lengthy: false
   function prepare(): void {
+    if (root.gone) return
     var draw = root.node ? root.node.draw : null
     if (!draw || width <= 0 || height <= 0) {
       if (root.ops !== null) { root.ops = null; root.opsKey = ""; root.requestPaint() }
@@ -66,7 +90,7 @@ Canvas {
     // What the drawing reads, so a change to it draws again (OwlWidget.drawReads).
     if (inst) {
       var read = inst.reading(function () { ops = draw(w, h) })
-      for (var k in read) root.widget.drawReads[k] = true
+      for (var k = 0; k < read.length; k++) root.widget.drawReads[read[k]] = true
     } else {
       ops = draw(w, h)
     }
@@ -74,10 +98,17 @@ Canvas {
       root.drawsTime = inst.readsTime
       inst.readsTime = was
     }
+    if (++root.changes > 4 && root.lengthy && root.changes % 16 > 1) {
+      root.ops = ops
+      root.opsKey = ""
+      root.requestPaint()
+      return
+    }
     // Colours and fonts are part of the picture without being in the calls.
     var key = JSON.stringify(ops) + "|" + width + "x" + height + "|"
               + (root.widget ? JSON.stringify(root.widget.palette) + root.widget.fontsLoaded + "|" + root.widget.filesLoaded : "")
-    if (key === root.opsKey) return
+    root.lengthy = key.length > 100000
+    if (key === root.opsKey) { root.changes = 0; return }
     root.ops = ops
     root.opsKey = key
     root.requestPaint()
@@ -85,15 +116,28 @@ Canvas {
 
   // Images a drawing call names load asynchronously; the frame that asked
   // for one skips it and the next frame, after onImageLoaded, has it.
+  // Asked once per painting: an asset's URL is the whole picture as text, and a
+  // scene asks for its image again for every triangle it covers.
+  property var imagesAsked: new Map()
   readonly property var images: ({
     get: function(src) {
-      var url = root.widget ? root.widget.localUrl(src) : ""
-      if (!url) return null
-      if (root.isImageLoaded(url)) return url
-      if (!root.isImageLoading(url) && !root.isImageError(url)) root.loadImage(url)
-      return null
+      var got = root.imagesAsked.get(src)
+      if (got === undefined) {
+        got = root.image(src)
+        // Drawn by its URL, an asset has all its text read again each time; as pixels, it's only drawn.
+        if (got !== null && got.length > 2000) got = root.context.createImageData(got)
+        root.imagesAsked.set(src, got)
+      }
+      return got
     }
   })
+  function image(src) {
+    var url = root.widget ? root.widget.localUrl(src) : ""
+    if (!url) return null
+    if (root.isImageLoaded(url)) return url
+    if (!root.isImageLoading(url) && !root.isImageError(url)) root.loadImage(url)
+    return null
+  }
   onImageLoaded: root.requestPaint()
 
   onPaint: {
@@ -101,6 +145,7 @@ Canvas {
     ctx.reset()
     if (!root.ops || width <= 0 || height <= 0) return
     ctx.scale(root.dp, root.dp)
+    root.imagesAsked.clear()
     L.paint(ctx, root.ops, {
       foreground: root.widget ? root.widget.ink("foreground") : "white",
       font: function(name) { return root.widget ? root.widget.fontFamily(name) : "sans-serif" }
