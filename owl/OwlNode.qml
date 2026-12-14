@@ -1024,7 +1024,7 @@ Item {
         LayoutMirroring.childrenInherit: true
         color: root.p.color || (root.widget ? root.widget.ink("foreground") : "white")
         font.pixelSize: L.num(root.p.fontSize, 14) * root.dp
-        font.family: root.family("sans")
+        font.family: root.family(root.p.font || "sans")
         clip: true
         // password: true (owl 12): dots for what's typed, and no suggestions that would learn it.
         echoMode: root.p.password === true ? TextInput.Password : TextInput.Normal
@@ -1085,7 +1085,7 @@ Item {
           LayoutMirroring.childrenInherit: true
           color: root.p.color || (root.widget ? root.widget.ink("foreground") : "white")
           font.pixelSize: L.num(root.p.fontSize, 14) * root.dp
-          font.family: root.family("sans")
+          font.family: root.family(root.p.font || "sans")
           text: root.p.text === undefined || root.p.text === null || root.p.text === "…" ? "" : String(root.p.text)
           onCursorRectangleChanged: flick.follow(cursorRectangle)
           // TextEdit has no textEdited: only while it has focus is a change typed rather than set from the widget.

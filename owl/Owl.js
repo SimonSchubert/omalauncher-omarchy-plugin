@@ -2721,6 +2721,9 @@ var OPERATORS = {
 
 var MAX_MESH_TRIANGLES = 65536
 var MAX_SCENE_TRIANGLES = 60000
+// The most triangles the models of one frame may have, all its scenes together, those out of view or turned away
+// too: each is worked through before it's known not to show. What shows is held to MAX_SCENE_TRIANGLES a frame.
+var MAX_FRAME_TRIANGLES = 240000
 // The most triangles a mesh may have for a Bsp; past it the scene sorts it by depth alone.
 var MAX_BSP_TRIANGLES = 8192
 var FLOAT_MAX = 3.4028234663852886e38
@@ -3539,7 +3542,10 @@ var DEFAULT_LIGHT = [fr(0.4), 1, fr(0.6)]
 //
 // light is the direction toward the light, in the world; ambient how bright faces turned from it still are, 0 to
 // 1; fog an ARGB color that faces fade into as they near the camera's far end, from halfway there, or null.
-function Scene3d(camera, width, height, light, ambient, fog) {
+//
+// count is the frame's, shared by its scenes: shown, the triangles staged so far, and worked, those gone through.
+function Scene3d(camera, width, height, light, ambient, fog, count) {
+  this.count = count
   this.cam = camera
   this.w = width
   this.h = height
@@ -3617,6 +3623,9 @@ Scene3d.prototype = {
     }
     var pts = drawn.points
     var count = pts.length / 3
+    // Before anything is made for it; a mesh can have points no triangle uses.
+    this.count.worked += Math.max(drawn.triangles, Math.ceil(count / 3))
+    if (this.count.worked > MAX_FRAME_TRIANGLES) throw new WidgetError("models of more than " + MAX_FRAME_TRIANGLES + " triangles in one frame")
     var px = new Float64Array(count), py = new Float64Array(count), pz = new Float64Array(count)
     for (var i = 0; i < count; i++) {
       var x = pts[3 * i], y = pts[3 * i + 1], z = pts[3 * i + 2]
@@ -3729,7 +3738,7 @@ Scene3d.prototype = {
 
   // Projects corners a, b, c of src (9 numbers each) and stages the triangle.
   stage: function(src, a, b, c, texIndex) {
-    if (this.staged.length >= MAX_SCENE_TRIANGLES) throw new WidgetError("more than " + MAX_SCENE_TRIANGLES + " triangles in one scene")
+    if (++this.count.shown > MAX_SCENE_TRIANGLES) throw new WidgetError("more than " + MAX_SCENE_TRIANGLES + " triangles in one frame")
     a *= 9
     b *= 9
     c *= 9
@@ -6704,7 +6713,7 @@ Instance.prototype = {
   draw: function(list, env, width, height) {
     var self = this
     var out = []
-    var count = { n: 0 }
+    var count = { n: 0, shown: 0, worked: 0 }
     try {
       // The widget's lets a frame reads first are worked out on the instance's
       // budget, not the draw's. A draw starts that budget again, as a render
@@ -6822,7 +6831,7 @@ Instance.prototype.drawScene = function(n, env, camera, named, out, count) {
   var light = named.light !== undefined ? vec3(named.light, 0) : DEFAULT_LIGHT
   var ambient = named.ambient !== undefined ? num(named.ambient) : null
   var fog = named.fog !== undefined ? argb(named.fog, this.hostBridge) : null
-  var s = new Scene3d(new Camera(camera), size[0], size[1], light, ambient === null ? 0.35 : ambient, fog)
+  var s = new Scene3d(new Camera(camera), size[0], size[1], light, ambient === null ? 0.35 : ambient, fog, count)
   this.scene = s
   try {
     this.drawList(n.children, env, [], count)

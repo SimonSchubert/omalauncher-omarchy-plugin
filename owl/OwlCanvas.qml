@@ -55,12 +55,18 @@ Canvas {
 
   readonly property var deps: [root.node, root.width, root.height,
     root.widget ? root.widget.renders : 0,
-    root.widget && root.drawsTime ? root.widget.frame : 0,
     root.widget ? root.widget.palette : null, root.widget ? root.widget.fontsLoaded : 0,
     root.widget ? root.widget.filesLoaded : 0]
   // At once, not by callLater: a canvas first painted after the Texts around it had Qt lose their emoji.
   // While a render is put on screen it waits for its end, `renders`, so a new node isn't drawn twice.
   onDepsChanged: if (!root.widget || !root.widget.rendering) root.prepare()
+  // The frame clock apart from deps: prepare() sets drawsTime, and a binding that read it there was a loop, which
+  // Qt leaves as it was, so a canvas that came to read `time` later on stood still.
+  Connections {
+    target: root.widget
+    enabled: root.drawsTime
+    function onFrameChanged(): void { root.prepare() }
+  }
 
   // The drawing's calls, worked out when anything it may read changed, and
   // rasterised only when they differ from the last ones. Working them out is a

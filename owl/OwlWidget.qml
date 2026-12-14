@@ -207,8 +207,9 @@ Item {
   // ------------------------------------------------------------ the host
 
   // What the compiled widget calls back into (Owl.js's Instance host).
-  // The padding (dp) the host leaves around this item: the widget's own, 12 until it has compiled.
-  readonly property real tilePadding: root.program ? root.program.padding : 12
+  // The padding (dp) the host leaves around this item: the widget's own, 12 until it has compiled. A host that
+  // gives the widget the whole tile sets 0, or tileWidth and tileHeight come out too big.
+  property real tilePadding: root.program ? root.program.padding : 12
 
   readonly property var bridge: ({
     theme: function(name) {
