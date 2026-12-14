@@ -6294,6 +6294,16 @@ Instance.prototype = {
     return this.program.triggers.some(function(t) { return t.kind === "frame" })
   },
 
+  // The frames a second it asks for with `fps`, or null for the host's own. For the host to ask after a render and
+  // on each frame, since it may go by `time`; that alone is no reason to render, so readsTime stays as it was.
+  frameRate: function() {
+    if (!this.program.fps) return null
+    var was = this.readsTime
+    var fps = num(this.evalSafe(this.program.fps, this.env))
+    this.readsTime = was
+    return fps
+  },
+
   stepFrame: function(dt) {
     var self = this
     var d = Math.max(0, Math.min(dt, MAX_FRAME_DT))
@@ -6337,8 +6347,8 @@ Instance.prototype = {
     if (screen) result.title = this.program.screenTitle ? text(this.evalSafe(this.program.screenTitle, this.env)) : this.program.name
     // Last: the background and title above can be what reads `time`.
     result.readsTime = this.readsTime
-    // The rate it asks for, for the host's frame clock; null for the host's own.
-    result.fps = this.program.fps ? num(this.evalSafe(this.program.fps, this.env)) : null
+    // Among the render's reads, so a change to what `fps` goes by renders, and the host asks for it again.
+    this.frameRate()
     // The screen's reads count with the tile's: either on show is reason to draw again.
     if (screen && this.renderReads) for (var k in this.renderReads) this.reads[k] = true
     this.renderReads = this.reads

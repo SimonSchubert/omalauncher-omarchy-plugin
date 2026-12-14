@@ -276,6 +276,7 @@ Item {
     root.renderAll = false
     var tree = root.share(root.tree, root.instance.render(false))
     if (tree !== root.tree) root.tree = tree
+    root.fps = root.instance.frameRate() || 0
     if (root.screenOpen) {
       var screen = root.share(root.screenTree, root.instance.render(true))
       if (screen !== root.screenTree) root.screenTree = screen
@@ -569,6 +570,8 @@ Item {
   // `every frame { }` (owl 21) needs frames whatever reads `time`: it moves things itself, by dt.
   property bool hasFrame: false
   property real lastFrame: 0
+  // The widget's own `fps` (owl 19) as it is now, 0 without one.
+  property real fps: 0
   readonly property bool needsFrames: (!!root.tree && root.tree.readsTime) || root.timeCanvases > 0 || root.hasFrame
 
   // A Timer at the host's frame rate, not a FrameAnimation: a running
@@ -576,7 +579,7 @@ Item {
   // not a frame is taken, which measured a quarter of a core on its own.
   Timer {
     // No faster than the widget's own `fps` (owl 19).
-    interval: Math.max(1, Math.round(1000 / Math.max(1, root.tree && root.tree.fps > 0 ? Math.min(root.tree.fps, root.host.frameRate) : root.host.frameRate)))
+    interval: Math.max(1, Math.round(1000 / Math.max(1, root.fps > 0 ? Math.min(root.fps, root.host.frameRate) : root.host.frameRate)))
     repeat: true
     running: root.active && !!root.program && root.program.animated && root.visible && root.needsFrames
     onTriggered: {
@@ -594,6 +597,7 @@ Item {
       root.frame++
       // What every frame changed renders through changed(), as any state write does.
       if (root.tree && root.tree.readsTime) root.render()
+      else root.fps = root.instance.frameRate() || 0
     }
   }
 
