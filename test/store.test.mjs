@@ -205,3 +205,12 @@ test("averages round to tenths; stars print with one decimal and fill by tenths"
   assert.equal(S.starsText(5), "5.0")
   assert.deepEqual([0, 1, 2, 3, 4].map((i) => S.starFill(4.3, i)).map((f) => Math.round(f * 10) / 10), [1, 1, 1, 1, 0.3])
 })
+
+test("packages are read from a list that isn't an Array, as a QML delegate hands it over", () => {
+  const sequence = (...names) => Object.assign(Object.create({}), { ...names, length: names.length })
+  const sha = "a".repeat(64)
+  assert.deepEqual(S.packages({ requires: { pacman: sequence("jq", "curl") } }), ["jq", "curl"])
+  assert.equal(S.installable({ id: "a/b", sha256: sha, requires: { pacman: sequence("jq", "curl") } }), true)
+  assert.equal(S.installable({ id: "a/b", sha256: sha, requires: { pacman: sequence("jq", "-Syu") } }), false)
+  assert.equal(S.installable({ id: "a/b", sha256: sha, requires: { pacman: {} } }), false)
+})

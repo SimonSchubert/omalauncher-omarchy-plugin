@@ -47,8 +47,11 @@ function validPackage(p) { return typeof p === "string" && p.length <= 127 && /^
 function packages(entry) {
   var r = entry.requires
   if (!r || r.pacman === undefined || r.pacman === null) return []
-  if (!Array.isArray(r.pacman) || !r.pacman.every(validPackage)) return null
-  return r.pacman
+  // Not Array.isArray: an entry that comes through a delegate's modelData, as a card's does, has its lists as
+  // QML sequences, which aren't Arrays.
+  if (typeof r.pacman !== "object" || typeof r.pacman.length !== "number") return null
+  var list = Array.prototype.slice.call(r.pacman)
+  return list.every(validPackage) ? list : null
 }
 
 // Whether the store page may offer to install `entry`: a valid digest to bind
